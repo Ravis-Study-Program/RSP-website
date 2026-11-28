@@ -724,7 +724,10 @@ const columnsForSeason = (
     id: 'review',
     header: 'Reviewed',
     meta: { width: 5.5, wrap: true },
-    accessorFn: (row) => row.rounds.filter((round) => round.reviewed).length,
+    accessorFn: (row) =>
+      row.interviewer.id === viewerId
+        ? -1
+        : row.rounds.filter((round) => round.reviewed).length,
     cell: ({ row }) => cells.review(row.original),
   },
   {
@@ -1089,18 +1092,23 @@ export function MockInterviewTable({
   renderSummary?: (rows: MockInterview[]) => ReactNode;
   toolbarLead?: ReactNode;
 }) {
-  const reviewCell = (mock: MockInterview) => (
-    <ReviewProgress
-      mock={mock}
-      canReview={mock.interviewee.id === viewerId}
-      onChanged={onChanged}
-    />
-  );
-  // Each view names the other person its own way; only All needs a Type.
+  const isGiven = (mock: MockInterview) => mock.interviewer.id === subjectId;
+  const reviewCell = (mock: MockInterview) =>
+    isGiven(mock) ? (
+      <span className="text-muted-foreground">—</span>
+    ) : (
+      <ReviewProgress
+        mock={mock}
+        canReview={mock.interviewee.id === viewerId}
+        onChanged={onChanged}
+      />
+    );
+  // Each view names the other person its own way; only All needs a Type, and
+  // Given has no Reviewed column.
   const hiddenColumns: Record<MockView, string[]> = {
     all: ['interviewer', 'interviewee'],
     received: ['interviewee', 'with', 'type'],
-    given: ['interviewer', 'with', 'type'],
+    given: ['interviewer', 'with', 'type', 'review'],
   };
   const duplicates = duplicateNames(
     mocks.flatMap((mock) => [mock.interviewee, mock.interviewer]),
@@ -1158,6 +1166,7 @@ export function MockInterviewTable({
           <MockDetails
             row={row}
             currentUserId={viewerId}
+            showReviewed={!isGiven(row.original)}
             onChanged={onChanged}
           />
         ) : null
@@ -1187,7 +1196,9 @@ export function MockInterviewTable({
                   : 'Received'}
               </StatusBadge>
             ) : null}
-            {reviewCell(row.original)}
+            {view !== 'given' && !isGiven(row.original)
+              ? reviewCell(row.original)
+              : null}
             {renderActions ? (
               <div className="ml-auto">{renderActions(row)}</div>
             ) : null}
@@ -1225,6 +1236,7 @@ export function MockInterviewTable({
               <MockDetails
                 row={row}
                 currentUserId={viewerId}
+                showReviewed={!isGiven(row.original)}
                 onChanged={onChanged}
               />
             </div>
@@ -1448,12 +1460,19 @@ function MockRowActions({
 // needs a fixed or fractional width; an auto column would size per row and
 // pull the headings out of line with their cells. The interviewer does not see
 // the interviewee's notes, so their rows have one column fewer.
-function roundRowClass(showIntervieweeNotes: boolean) {
+function roundRowClass(
+  showIntervieweeNotes: boolean,
+  showReviewed: boolean,
+) {
   return cn(
     'grid gap-3 p-4 min-[56rem]:gap-x-4',
-    showIntervieweeNotes
+    showIntervieweeNotes && showReviewed
       ? 'min-[56rem]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_5rem]'
-      : 'min-[56rem]:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)_5rem]',
+      : showIntervieweeNotes
+        ? 'min-[56rem]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)]'
+        : showReviewed
+          ? 'min-[56rem]:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)_5rem]'
+          : 'min-[56rem]:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)]',
   );
 }
 const roundCellClass =
@@ -1473,16 +1492,18 @@ function ScoreHelp({ help, size = 15 }: { help?: string; size?: number }) {
 function OverallRow({
   mock,
   showIntervieweeNotes,
+  showReviewed,
   canReview,
   onChanged,
 }: {
   mock: MockInterview;
   showIntervieweeNotes: boolean;
+  showReviewed: boolean;
   canReview: boolean;
   onChanged: (changed?: MockInterview) => void;
 }) {
   return (
-    <li className={roundRowClass(showIntervieweeNotes)}>
+    <li className={roundRowClass(showIntervieweeNotes, showReviewed)}>
       <article aria-label="Overall" className="grid content-start gap-1.5">
         <strong className="inline-flex items-center gap-1.5 font-semibold">
           Overall
@@ -1514,16 +1535,18 @@ function OverallRow({
           />
         </div>
       ) : null}
-      <div className="flex items-center gap-2 self-stretch min-[56rem]:items-start min-[56rem]:border-l min-[56rem]:pt-0.5 min-[56rem]:pl-4">
-        <ReviewProgress
-          mock={mock}
-          canReview={canReview}
-          onChanged={onChanged}
-        />
-        <span className="text-sm font-medium min-[56rem]:sr-only">
-          Overall reviewed
-        </span>
-      </div>
+      {showReviewed ? (
+        <div className="flex items-center gap-2 self-stretch min-[56rem]:items-start min-[56rem]:border-l min-[56rem]:pt-0.5 min-[56rem]:pl-4">
+          <ReviewProgress
+            mock={mock}
+            canReview={canReview}
+            onChanged={onChanged}
+          />
+          <span className="text-sm font-medium min-[56rem]:sr-only">
+            Overall reviewed
+          </span>
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -1536,17 +1559,19 @@ function OverallRow({
 function MockDetails({
   row,
   currentUserId,
+  showReviewed = true,
   onChanged,
 }: {
   row: Row<MockInterview>;
   currentUserId?: string;
+  showReviewed?: boolean;
   onChanged: (changed?: MockInterview) => void;
 }) {
   const mock = row.original;
   const canReview = mock.interviewee.id === currentUserId;
   // The interviewee's notes are private from the interviewer.
   const showIntervieweeNotes = mock.interviewer.id !== currentUserId;
-  const rowClass = roundRowClass(showIntervieweeNotes);
+  const rowClass = roundRowClass(showIntervieweeNotes, showReviewed);
   const { setReviewed, pending, error } = useRoundReviewToggle(mock, onChanged);
   // Sub-table headings match the table's own column headings.
   const headingClass = 'text-xs font-semibold text-muted-foreground';
@@ -1562,12 +1587,15 @@ function MockDetails({
           {showIntervieweeNotes ? (
             <h2 className={cn(headingClass, 'pl-4')}>Interviewee Notes</h2>
           ) : null}
-          <h2 className={cn(headingClass, 'pl-4')}>Reviewed</h2>
+          {showReviewed ? (
+            <h2 className={cn(headingClass, 'pl-4')}>Reviewed</h2>
+          ) : null}
         </div>
         <ol className="divide-y">
           <OverallRow
             mock={mock}
             showIntervieweeNotes={showIntervieweeNotes}
+            showReviewed={showReviewed}
             canReview={canReview}
             onChanged={onChanged}
           />
@@ -1637,25 +1665,27 @@ function MockDetails({
                   />
                 </div>
               ) : null}
-              <Field
-                orientation="horizontal"
-                className="w-auto items-center self-stretch min-[56rem]:items-start min-[56rem]:border-l min-[56rem]:pt-0.5 min-[56rem]:pl-4"
-              >
-                <Checkbox
-                  id={`round-reviewed-${round.id}`}
-                  checked={round.reviewed}
-                  disabled={!canReview || pending}
-                  onCheckedChange={(checked) =>
-                    void setReviewed([round.id], checked)
-                  }
-                />
-                <FieldLabel
-                  htmlFor={`round-reviewed-${round.id}`}
-                  className="min-[56rem]:sr-only"
+              {showReviewed ? (
+                <Field
+                  orientation="horizontal"
+                  className="w-auto items-center self-stretch min-[56rem]:items-start min-[56rem]:border-l min-[56rem]:pt-0.5 min-[56rem]:pl-4"
                 >
-                  {round.title} reviewed
-                </FieldLabel>
-              </Field>
+                  <Checkbox
+                    id={`round-reviewed-${round.id}`}
+                    checked={round.reviewed}
+                    disabled={!canReview || pending}
+                    onCheckedChange={(checked) =>
+                      void setReviewed([round.id], checked)
+                    }
+                  />
+                  <FieldLabel
+                    htmlFor={`round-reviewed-${round.id}`}
+                    className="min-[56rem]:sr-only"
+                  >
+                    {round.title} reviewed
+                  </FieldLabel>
+                </Field>
+              ) : null}
             </li>
           ))}
         </ol>

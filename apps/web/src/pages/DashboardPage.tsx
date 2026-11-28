@@ -59,6 +59,10 @@ export function DashboardPage() {
   const weeks = useSeasonWeeks(currentSeason?.id);
   const enrollments = useSeasonEnrollments(currentSeason?.id);
   const role = user.data?.globalRoles[0] ?? membership?.role ?? 'graduate';
+  const receivedInterviews = useMockInterviewSummary(
+    { mode: 'received', userId: user.data?.id },
+    eligibleForGlobalPractice && role !== 'coordinator' && role !== 'mentor',
+  );
   const userId = user.data?.id;
   const participation = useUserParticipation(
     role === 'student' ? userId : undefined,
@@ -227,14 +231,15 @@ export function DashboardPage() {
                 value={interviews.data?.total ?? '—'}
                 to="/mock-interviews"
                 labelAside={
-                  interviews.data ? (
+                  receivedInterviews.data ? (
                     <ReviewNotice
                       to="/mock-interviews"
                       pending={Math.max(
                         0,
-                        interviews.data.total - interviews.data.reviewed,
+                        receivedInterviews.data.total -
+                          receivedInterviews.data.reviewed,
                       )}
-                      total={interviews.data.total}
+                      total={receivedInterviews.data.total}
                     />
                   ) : null
                 }

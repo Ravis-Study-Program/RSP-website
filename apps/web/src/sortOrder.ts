@@ -15,6 +15,7 @@ const roleOrder = [
 ];
 const statusOrder = ['active', 'completed', 'kicked', 'withdrawn'];
 const studentLevelOrder = ['beginner', 'novice', 'intermediate', 'advanced'];
+const supersedesStudent = new Set(['graduate', 'mentor', 'coordinator']);
 
 function rank(order: string[], value: string | null | undefined) {
   const index = order.indexOf(value ?? '');
@@ -32,6 +33,17 @@ function compareBy(
 /** Roles from most to least senior: Coordinator, Mentor, Student. */
 export function sortRoles<T extends string>(roles: readonly T[]): T[] {
   return [...roles].sort((a, b) => compareBy(roleOrder, a, b));
+}
+
+/**
+ * Roles to show in people lists: a person shown as a graduate, mentor or
+ * coordinator is not also shown as a student.
+ */
+export function displayRoles<T extends string>(roles: readonly T[]): T[] {
+  const sorted = sortRoles(roles);
+  return sorted.some((role) => supersedesStudent.has(role))
+    ? sorted.filter((role) => role !== 'student')
+    : sorted;
 }
 
 /** A table sort for a role column, or a roles column of arrays. */
