@@ -1460,10 +1460,7 @@ function MockRowActions({
 // needs a fixed or fractional width; an auto column would size per row and
 // pull the headings out of line with their cells. The interviewer does not see
 // the interviewee's notes, so their rows have one column fewer.
-function roundRowClass(
-  showIntervieweeNotes: boolean,
-  showReviewed: boolean,
-) {
+function roundRowClass(showIntervieweeNotes: boolean, showReviewed: boolean) {
   return cn(
     'grid gap-3 p-4 min-[56rem]:gap-x-4',
     showIntervieweeNotes && showReviewed

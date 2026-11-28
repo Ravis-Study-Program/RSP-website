@@ -2,10 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
-import {
-  MockInterviewTable,
-  type MockView,
-} from '@/pages/MockInterviewsPage';
+import { MockInterviewTable, type MockView } from '@/pages/MockInterviewsPage';
 import type { MockInterview, Person } from '@/types';
 
 function makePerson(id: string, name: string): Person {

@@ -333,21 +333,37 @@ describe('season people directory', () => {
     const directory = screen.getByRole('region', { name: 'People directory' });
 
     const gautam = within(directory).getByRole('row', { name: /Gautam Das/ });
-    expect(within(gautam).getByText('Mentor', { selector: 'span' })).toBeVisible();
-    expect(within(gautam).getByText('Graduate', { selector: 'span' })).toBeVisible();
-    expect(within(gautam).queryByText('Student', { selector: 'span' })).not.toBeInTheDocument();
+    expect(
+      within(gautam).getByText('Mentor', { selector: 'span' }),
+    ).toBeVisible();
+    expect(
+      within(gautam).getByText('Graduate', { selector: 'span' }),
+    ).toBeVisible();
+    expect(
+      within(gautam).queryByText('Student', { selector: 'span' }),
+    ).not.toBeInTheDocument();
 
     const mahir = within(directory).getByRole('row', { name: /Mahir Islam/ });
-    expect(within(mahir).getByText('Graduate', { selector: 'span' })).toBeVisible();
-    expect(within(mahir).queryByText('Student', { selector: 'span' })).not.toBeInTheDocument();
+    expect(
+      within(mahir).getByText('Graduate', { selector: 'span' }),
+    ).toBeVisible();
+    expect(
+      within(mahir).queryByText('Student', { selector: 'span' }),
+    ).not.toBeInTheDocument();
 
     const coord = within(directory).getByRole('row', { name: /Coord Person/ });
-    expect(within(coord).getByText('Coordinator', { selector: 'span' })).toBeVisible();
-    expect(within(coord).queryByText('Student', { selector: 'span' })).not.toBeInTheDocument();
+    expect(
+      within(coord).getByText('Coordinator', { selector: 'span' }),
+    ).toBeVisible();
+    expect(
+      within(coord).queryByText('Student', { selector: 'span' }),
+    ).not.toBeInTheDocument();
 
     const studentOnly = within(directory).getByRole('row', {
       name: /Current Student/,
     });
-    expect(within(studentOnly).getByText('Student', { selector: 'span' })).toBeVisible();
+    expect(
+      within(studentOnly).getByText('Student', { selector: 'span' }),
+    ).toBeVisible();
   });
 });

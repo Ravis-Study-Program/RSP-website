@@ -123,7 +123,8 @@ export function PeopleTable({
             id: 'roles',
             header: 'Roles',
             meta: { width: 9.5 },
-            accessorFn: (person: Person) => displayRoles(person.roles).join(' '),
+            accessorFn: (person: Person) =>
+              displayRoles(person.roles).join(' '),
             sortingFn: roleSortingFn,
             cell: ({ row }: { row: { original: Person } }) => (
               <div className="flex items-center gap-2">

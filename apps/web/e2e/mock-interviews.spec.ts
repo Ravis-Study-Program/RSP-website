@@ -218,11 +218,11 @@ test('the interviewer edits and deletes from the row menu', async ({
   ).toHaveCount(0);
 
   await page.getByRole('tab', { name: 'Given' }).click();
-  // In Given, the Reviewed column does not exist at all.
+  // In Given, the Reviewed column does not exist at all, and Amelia's details
+  // remain expanded without review checkboxes.
   await expect(
     page.getByRole('columnheader', { name: 'Reviewed' }),
   ).toHaveCount(0);
-  await openDetails(page, 'Amelia Chen');
   await expect(
     page
       .getByRole('checkbox', { name: 'Array and graph problem reviewed' })
