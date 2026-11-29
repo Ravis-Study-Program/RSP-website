@@ -150,7 +150,9 @@ export let demoPracticeSettings: PracticeSettings = {
 };
 
 export function selectedDemoUser(): CurrentUser {
-  const role = window.localStorage.getItem('rsp-demo-role');
+  const role =
+    import.meta.env.VITE_DEMO_ROLE ??
+    window.localStorage.getItem('rsp-demo-role');
   if (role === 'unverified')
     return {
       ...demoUser,
@@ -159,7 +161,12 @@ export function selectedDemoUser(): CurrentUser {
       seasonRoles: [],
       alumni: false,
     };
-  if (role === 'student' || role === 'mentor' || role === 'coordinator') {
+  if (
+    role === 'beginner' ||
+    role === 'student' ||
+    role === 'mentor' ||
+    role === 'coordinator'
+  ) {
     return {
       ...demoUser,
       globalRoles: [],
@@ -167,11 +174,12 @@ export function selectedDemoUser(): CurrentUser {
         {
           seasonId: seasons[0].id,
           seasonSlug: seasons[0].slug,
-          role,
+          role: role === 'beginner' ? 'student' : role,
           state: 'active',
         },
       ],
       alumni: role === 'mentor',
+      practiceEnabled: role !== 'beginner',
     };
   }
   if (role === 'graduate')

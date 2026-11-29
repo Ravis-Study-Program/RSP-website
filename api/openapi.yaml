@@ -4095,6 +4095,7 @@ components:
                 items: { $ref: '#/components/schemas/MeSeasonRole' },
               }
             alumni: { type: boolean }
+            practiceEnabled: { type: boolean }
     UpdateMe:
       type: object
       additionalProperties: false

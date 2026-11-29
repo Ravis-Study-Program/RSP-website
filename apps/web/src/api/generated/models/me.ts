@@ -13,4 +13,5 @@ export type Me = UserPrivate & {
   mfaVerified: boolean;
   seasonRoles: MeSeasonRole[];
   alumni: boolean;
+  practiceEnabled?: boolean;
 };

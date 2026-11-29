@@ -3,13 +3,16 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider } from 'react-router-dom';
 
 import { createTestRouter } from '@/App';
+import { demoUser } from '@/data/demo';
+import type { CurrentUser } from '@/types';
 
 const routeTimeout = { timeout: 5_000 };
 
-function renderRoute(path: string) {
+function renderRoute(path: string, user?: CurrentUser) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  if (user) client.setQueryData(['me'], user);
   const router = createTestRouter([path]);
   render(
     <QueryClientProvider client={client}>
@@ -20,6 +23,54 @@ function renderRoute(path: string) {
 }
 
 describe('application routes', () => {
+  const beginner: CurrentUser = {
+    ...demoUser,
+    globalRoles: [],
+    alumni: false,
+    practiceEnabled: false,
+    seasonRoles: [
+      { ...demoUser.seasonRoles[0], role: 'student', state: 'active' },
+    ],
+  };
+
+  it.each([
+    '/leetcode',
+    '/mock-interviews',
+    '/seasons/summer-2025-26/leetcode',
+    '/seasons/summer-2025-26/mock-interviews',
+    '/seasons/summer-2025-26/LeetCode/',
+    '/practice',
+  ])('blocks beginner access to %s', async (path) => {
+    const router = renderRoute(path, beginner);
+    expect(
+      await screen.findByRole(
+        'heading',
+        { name: 'You Do Not Have Access' },
+        routeTimeout,
+      ),
+    ).toBeVisible();
+    expect(router.state.location.pathname).toBe('/forbidden');
+  });
+
+  it('keeps the beginner dashboard without practice shortcuts', async () => {
+    vi.stubEnv('VITE_DEMO_ROLE', 'beginner');
+    try {
+      renderRoute('/dashboard');
+      expect(
+        await screen.findByRole('heading', { name: /welcome/i }, routeTimeout),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('link', { name: 'Continue LeetCode' }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole('link', { name: 'Mock Interviews' }),
+      ).toBeNull();
+      expect(screen.queryByText('Your Recent Activity')).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('renders the role-aware dashboard', async () => {
     renderRoute('/dashboard');
     expect(

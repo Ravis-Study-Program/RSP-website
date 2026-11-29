@@ -5,7 +5,7 @@ import "testing"
 func TestSharedActivityDoesNotGrantContactOrWriteAccess(t *testing.T) {
 	for _, role := range []SeasonRole{Student, Mentor, Coordinator} {
 		actor := activeActor("viewer")
-		actor.Enrollments = []Enrollment{{"season", role, Active}}
+		actor.Enrollments = []Enrollment{{SeasonID: "season", Role: role, State: Active}}
 		if !actor.CanReadSharedActivity() || !actor.CanViewSeason("another") {
 			t.Fatalf("%s cannot browse shared history", role)
 		}

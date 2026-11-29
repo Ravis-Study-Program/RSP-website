@@ -2,7 +2,7 @@
 
 ## Navigation
 
-Members share one navigation menu. LeetCode and Mock Interviews stay available
+Members share one navigation menu. Except for active Beginner students, LeetCode and Mock Interviews stay available
 alongside any mentor, coordinator or administrator pages their account permits;
 there is no workspace or role switcher. Quick navigation uses the same links.
 Activity tables keep their own season and week filters. Staff shortcuts prefer

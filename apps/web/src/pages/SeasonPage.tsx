@@ -34,7 +34,7 @@ import {
   InlineNotice,
   PageSkeleton,
 } from '@/components/StatusViews';
-import { seasonAccess } from '@/seasonAccess';
+import { canUsePracticeFeatures, seasonAccess } from '@/seasonAccess';
 import { formatProgramRange } from '@/activityDates';
 
 const inlineClass = 'flex flex-wrap items-center gap-2.5';
@@ -279,29 +279,33 @@ export function SeasonPage() {
                       <IconArrowRight size={17} aria-hidden="true" />
                     </Link>
                   </li>
-                  <li>
-                    <Link
-                      className={resourceLinkClass}
-                      to={`/seasons/${season.slug}/leetcode`}
-                    >
-                      <span className={inlineClass}>
-                        <IconCode size={18} aria-hidden="true" /> LeetCode
-                      </span>
-                      <IconArrowRight size={17} aria-hidden="true" />
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
-                      className={resourceLinkClass}
-                      to={`/seasons/${season.slug}/mock-interviews`}
-                    >
-                      <span className={inlineClass}>
-                        <IconMessage2 size={18} aria-hidden="true" /> Mock
-                        Interviews
-                      </span>
-                      <IconArrowRight size={17} aria-hidden="true" />
-                    </Link>
-                  </li>
+                  {canUsePracticeFeatures(user.data) ? (
+                    <>
+                      <li>
+                        <Link
+                          className={resourceLinkClass}
+                          to={`/seasons/${season.slug}/leetcode`}
+                        >
+                          <span className={inlineClass}>
+                            <IconCode size={18} aria-hidden="true" /> LeetCode
+                          </span>
+                          <IconArrowRight size={17} aria-hidden="true" />
+                        </Link>
+                      </li>
+                      <li>
+                        <Link
+                          className={resourceLinkClass}
+                          to={`/seasons/${season.slug}/mock-interviews`}
+                        >
+                          <span className={inlineClass}>
+                            <IconMessage2 size={18} aria-hidden="true" /> Mock
+                            Interviews
+                          </span>
+                          <IconArrowRight size={17} aria-hidden="true" />
+                        </Link>
+                      </li>
+                    </>
+                  ) : null}
                   {canViewUpdates ? (
                     <li>
                       <Link

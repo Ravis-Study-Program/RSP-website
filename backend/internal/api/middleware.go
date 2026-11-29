@@ -124,6 +124,16 @@ func (a *API) validOrigin(r *http.Request) bool {
 	return origin == "" || a.publicOrigin == "" || strings.TrimRight(origin, "/") == strings.TrimRight(a.publicOrigin, "/")
 }
 
+func requirePracticeFeatures(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !actorFrom(r.Context()).CanUsePracticeFeatures() {
+			writeErrorResponse(w, http.StatusForbidden, "LeetCode and mock interviews are unavailable for beginners.")
+			return
+		}
+		next(w, r)
+	}
+}
+
 // writeErrorResponse sends one consistent JSON error response.
 func writeErrorResponse(w http.ResponseWriter, status int, message string) {
 	body := struct {

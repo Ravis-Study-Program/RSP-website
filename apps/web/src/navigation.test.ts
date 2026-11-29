@@ -20,6 +20,21 @@ function membership(
 }
 
 describe('shared navigation', () => {
+  it('omits LeetCode and mocks when the API disables practice', () => {
+    const user = { ...userWith(membership('student')), practiceEnabled: false };
+    const labels = navigationItems(user, seasons).map((item) => item.label);
+    expect(labels).not.toContain('LeetCode');
+    expect(labels).not.toContain('Mock Interviews');
+    expect(labels).toEqual(
+      expect.arrayContaining([
+        'Dashboard',
+        'Monday Updates',
+        'People',
+        'Seasons',
+      ]),
+    );
+  });
+
   it('lists student pages straight after People, for every role', () => {
     const labels = (user: CurrentUser) =>
       navigationItems(user, seasons).map((item) => item.label);

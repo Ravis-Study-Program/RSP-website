@@ -47,3 +47,8 @@ export function canRenameSelf(user: CurrentUser | undefined) {
     roles.some((role) => role !== 'student')
   );
 }
+
+/** The API resolves student level and additive membership permissions. */
+export function canUsePracticeFeatures(user: CurrentUser | undefined) {
+  return Boolean(user && user.practiceEnabled !== false);
+}

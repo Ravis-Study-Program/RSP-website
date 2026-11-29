@@ -1,3 +1,4 @@
+import { canUsePracticeFeatures } from '@/seasonAccess';
 import { statusTone } from '@/badgeTones';
 import { StatusBadge } from '@/components/StatusBadge';
 import {
@@ -112,8 +113,9 @@ export function ProfilePage() {
   // Profiles always show all-time activity.
   const summary = useActivitySummary(hasProgramAccess ? person?.id : undefined);
   const showProgramDetails = !isSelf || hasProgramAccess;
+  const showPractice = showProgramDetails && canUsePracticeFeatures(user.data);
   const showActivityChart =
-    showProgramDetails &&
+    showPractice &&
     Boolean(
       person?.roles.some((role) => role === 'student' || role === 'graduate'),
     );
@@ -229,7 +231,7 @@ export function ProfilePage() {
           />
         ) : null}
       </header>
-      {showProgramDetails ? (
+      {showPractice ? (
         <div className="grid grid-cols-3 gap-6 max-[56rem]:grid-cols-1">
           <MetricCard
             label="Leetcodes"
@@ -253,7 +255,7 @@ export function ProfilePage() {
           />
         </div>
       ) : null}
-      {showProgramDetails && summary.isError ? (
+      {showPractice && summary.isError ? (
         <ErrorState
           title="Activity Totals Unavailable"
           onRetry={() => void summary.refetch()}
@@ -276,7 +278,7 @@ export function ProfilePage() {
           )}
         </PageSection>
       ) : null}
-      {showProgramDetails ? (
+      {showPractice ? (
         <div>
           <ProfileActivity
             person={person}

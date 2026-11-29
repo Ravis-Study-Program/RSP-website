@@ -25,17 +25,33 @@ func TestPermissionMatrix(t *testing.T) {
 		{"anonymous", Actor{}, false, false, false},
 		{"unverified", Actor{UserID: "u", AccountState: AccountActive}, false, false, false},
 		{"nonmember", activeActor("u"), false, false, false},
-		{"student", func() Actor { a := activeActor("u"); a.Enrollments = []Enrollment{{"s", Student, Active}}; return a }(), true, false, false},
-		{"mentor", func() Actor { a := activeActor("u"); a.Enrollments = []Enrollment{{"s", Mentor, Active}}; return a }(), true, false, true},
+		{"student", func() Actor {
+			a := activeActor("u")
+			a.Enrollments = []Enrollment{{SeasonID: "s", Role: Student, State: Active}}
+			return a
+		}(), true, false, false},
+		{"mentor", func() Actor {
+			a := activeActor("u")
+			a.Enrollments = []Enrollment{{SeasonID: "s", Role: Mentor, State: Active}}
+			return a
+		}(), true, false, true},
 		{"coordinator", func() Actor {
 			a := activeActor("u")
-			a.Enrollments = []Enrollment{{"s", Coordinator, Active}}
+			a.Enrollments = []Enrollment{{SeasonID: "s", Role: Coordinator, State: Active}}
 			return a
 		}(), true, true, true},
-		{"graduate", func() Actor { a := activeActor("u"); a.Enrollments = []Enrollment{{"s", Student, Completed}}; return a }(), true, false, false},
+		{"graduate", func() Actor {
+			a := activeActor("u")
+			a.Enrollments = []Enrollment{{SeasonID: "s", Role: Student, State: Completed}}
+			return a
+		}(), true, false, false},
 		{"director", func() Actor { a := activeActor("u"); a.GlobalRoles[Director] = true; a.MFAAt = &recent; return a }(), false, true, true},
 		{"system admin", func() Actor { a := activeActor("u"); a.GlobalRoles[SystemAdmin] = true; a.MFAAt = &recent; return a }(), false, true, true},
-		{"kicked", func() Actor { a := activeActor("u"); a.Enrollments = []Enrollment{{"s", Student, Kicked}}; return a }(), false, false, false},
+		{"kicked", func() Actor {
+			a := activeActor("u")
+			a.Enrollments = []Enrollment{{SeasonID: "s", Role: Student, State: Kicked}}
+			return a
+		}(), false, false, false},
 		{"suspended", Actor{
 			UserID:        "u",
 			EmailVerified: true,
@@ -67,7 +83,7 @@ func TestPermissionMatrix(t *testing.T) {
 }
 
 func TestAlumniIsDerivedOnlyFromCompletedStudent(t *testing.T) {
-	for _, e := range []Enrollment{{"s", Student, Active}, {"s", Student, Kicked}, {"s", Mentor, Completed}} {
+	for _, e := range []Enrollment{{SeasonID: "s", Role: Student, State: Active}, {SeasonID: "s", Role: Student, State: Kicked}, {SeasonID: "s", Role: Mentor, State: Completed}} {
 		a := activeActor("u")
 		a.Enrollments = []Enrollment{e}
 		if a.IsStudentAlumnus() {
@@ -75,7 +91,7 @@ func TestAlumniIsDerivedOnlyFromCompletedStudent(t *testing.T) {
 		}
 	}
 	a := activeActor("u")
-	a.Enrollments = []Enrollment{{"s", Student, Completed}}
+	a.Enrollments = []Enrollment{{SeasonID: "s", Role: Student, State: Completed}}
 	if !a.IsStudentAlumnus() {
 		t.Fatal("completed student was not alumni")
 	}
@@ -89,14 +105,14 @@ func TestStudentsCannotEditTheirOwnName(t *testing.T) {
 		want        bool
 	}{
 		{"no enrollments", nil, "", true},
-		{"active student", []Enrollment{{"s", Student, Active}}, "", false},
-		{"student alumnus", []Enrollment{{"s", Student, Completed}}, "", false},
-		{"withdrawn student", []Enrollment{{"s", Student, Withdrawn}}, "", false},
-		{"mentor", []Enrollment{{"s", Mentor, Active}}, "", true},
-		{"student turned mentor", []Enrollment{{"a", Student, Completed}, {"b", Mentor, Active}}, "", true},
-		{"student and coordinator", []Enrollment{{"a", Student, Active}, {"b", Coordinator, Active}}, "", true},
-		{"student and director", []Enrollment{{"s", Student, Active}}, Director, true},
-		{"student and system admin", []Enrollment{{"s", Student, Active}}, SystemAdmin, true},
+		{"active student", []Enrollment{{SeasonID: "s", Role: Student, State: Active}}, "", false},
+		{"student alumnus", []Enrollment{{SeasonID: "s", Role: Student, State: Completed}}, "", false},
+		{"withdrawn student", []Enrollment{{SeasonID: "s", Role: Student, State: Withdrawn}}, "", false},
+		{"mentor", []Enrollment{{SeasonID: "s", Role: Mentor, State: Active}}, "", true},
+		{"student turned mentor", []Enrollment{{SeasonID: "a", Role: Student, State: Completed}, {SeasonID: "b", Role: Mentor, State: Active}}, "", true},
+		{"student and coordinator", []Enrollment{{SeasonID: "a", Role: Student, State: Active}, {SeasonID: "b", Role: Coordinator, State: Active}}, "", true},
+		{"student and director", []Enrollment{{SeasonID: "s", Role: Student, State: Active}}, Director, true},
+		{"student and system admin", []Enrollment{{SeasonID: "s", Role: Student, State: Active}}, SystemAdmin, true},
 	} {
 		a := activeActor("u")
 		a.Enrollments = tc.enrollments
@@ -135,7 +151,7 @@ func TestSeasonAdminIsSeasonSpecificAndIndependentOfMFA(t *testing.T) {
 func TestPracticeGoalsAreSetByCoordinatorsAndAdmins(t *testing.T) {
 	enrolled := func(role SeasonRole, state EnrollmentState) Actor {
 		a := activeActor("u")
-		a.Enrollments = []Enrollment{{"s", role, state}}
+		a.Enrollments = []Enrollment{{SeasonID: "s", Role: role, State: state}}
 		return a
 	}
 	admin := activeActor("u")

@@ -1,3 +1,4 @@
+import { canUsePracticeFeatures } from '@/seasonAccess';
 import { StatusBadge } from '@/components/StatusBadge';
 import { isBlankRichText } from '@/richText';
 import { buttonVariants } from '@/components/ui/button';
@@ -45,9 +46,12 @@ export function DashboardPage() {
   usePageTitle('Dashboard');
   const user = useCurrentUser();
   const seasons = useSeasons();
-  const eligibleForGlobalPractice = Boolean(
-    user.data && (user.data.seasonRoles.length > 0 || user.data.alumni),
-  );
+  const practiceEnabled = canUsePracticeFeatures(user.data);
+  const eligibleForGlobalPractice =
+    practiceEnabled &&
+    Boolean(
+      user.data && (user.data.seasonRoles.length > 0 || user.data.alumni),
+    );
   const attempts = useAttempts(eligibleForGlobalPractice);
   const interviews = useMockInterviewSummary(
     { mode: 'all', userId: user.data?.id },
@@ -146,27 +150,29 @@ export function DashboardPage() {
             Welcome, {user.data.name.split(' ')[0]}.
           </h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Link
-            to={
-              role === 'coordinator'
-                ? `/seasons/${currentSeason?.slug}/people`
-                : '/leetcode'
-            }
-            className={buttonVariants({ variant: 'default' })}
-          >
-            {role === 'coordinator'
-              ? 'Review season roster'
-              : 'Continue LeetCode'}{' '}
-            <IconArrowRight size={18} aria-hidden="true" />
-          </Link>
-          <Link
-            to="/mock-interviews"
-            className={buttonVariants({ variant: 'outline' })}
-          >
-            Mock Interviews
-          </Link>
-        </div>
+        {practiceEnabled ? (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              to={
+                role === 'coordinator'
+                  ? `/seasons/${currentSeason?.slug}/people`
+                  : '/leetcode'
+              }
+              className={buttonVariants({ variant: 'default' })}
+            >
+              {role === 'coordinator'
+                ? 'Review season roster'
+                : 'Continue LeetCode'}{' '}
+              <IconArrowRight size={18} aria-hidden="true" />
+            </Link>
+            <Link
+              to="/mock-interviews"
+              className={buttonVariants({ variant: 'outline' })}
+            >
+              Mock Interviews
+            </Link>
+          </div>
+        ) : null}
       </header>
 
       {/* Everything below the welcome sits in one 24px stack. */}
@@ -219,7 +225,7 @@ export function DashboardPage() {
                 value={weeks.isLoading ? '—' : orderedWeeks.length}
               />
             </>
-          ) : (
+          ) : practiceEnabled ? (
             <>
               <MetricCard
                 label="Leetcodes"
@@ -245,10 +251,10 @@ export function DashboardPage() {
                 }
               />
             </>
-          )}
+          ) : null}
         </div>
 
-        {role === 'student' && studentLevel ? (
+        {practiceEnabled && role === 'student' && studentLevel ? (
           <LevelProgressSection level={studentLevel} counts={progressCounts} />
         ) : null}
 
@@ -352,12 +358,16 @@ export function DashboardPage() {
             </PageSection>
           ) : null}
 
-          <PageSection titleId="activity-title" title="Your Recent Activity">
-            <ActivityChart
-              data={activity}
-              expected={role === 'student' ? studentWeeklyExpected : undefined}
-            />
-          </PageSection>
+          {practiceEnabled ? (
+            <PageSection titleId="activity-title" title="Your Recent Activity">
+              <ActivityChart
+                data={activity}
+                expected={
+                  role === 'student' ? studentWeeklyExpected : undefined
+                }
+              />
+            </PageSection>
+          ) : null}
         </div>
       </div>
     </Page>

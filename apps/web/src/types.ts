@@ -26,6 +26,7 @@ export interface CurrentUser {
     state: 'active' | 'completed' | 'kicked' | 'withdrawn';
   }>;
   alumni: boolean;
+  practiceEnabled?: boolean;
   attemptCount: number;
   mockInterviewCount: number;
 }

@@ -45,6 +45,13 @@ in the same open season may set a student's level, including students assigned
 to another mentor or not yet assigned. This does not change the student's role,
 mentor assignment, or the mentor's access to private fields and removal actions.
 
+Active Beginner students cannot use LeetCode or Mock Interviews. The navigation,
+dashboard shortcuts, profile activity and season links omit these features, and
+their pages and APIs reject direct access. Another active non-Beginner student
+or staff enrollment, or a global Director/System Admin role, retains access.
+Completed, kicked and withdrawn members retain their existing personal history
+access. Changing a student's level updates this capability on the next request.
+
 Practice time goals apply automatically to every member: Easy 20 minutes,
 Medium 35 minutes and Hard 50 minutes. The thresholds cannot be customised.
 The chart's reference lines can be hidden without changing the goals.

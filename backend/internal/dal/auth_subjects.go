@@ -51,7 +51,7 @@ func (p *Store) loadActorRoles(ctx context.Context, actor *authz.Actor) error {
 		actor.GlobalRoles[authz.GlobalRole(role)] = true
 	}
 
-	rows, err := p.conn().Query(ctx, `SELECT season_id, role::text, state::text FROM app.enrollments WHERE user_id = $1 AND (deleted_at IS NULL OR state IN ('kicked','withdrawn')) AND (role <> 'coordinator' OR state IN ('completed','kicked','withdrawn') OR assignment_state = 'active')`, actor.UserID)
+	rows, err := p.conn().Query(ctx, `SELECT season_id, role::text, state::text, student_level::text FROM app.enrollments WHERE user_id = $1 AND (deleted_at IS NULL OR state IN ('kicked','withdrawn')) AND (role <> 'coordinator' OR state IN ('completed','kicked','withdrawn') OR assignment_state = 'active')`, actor.UserID)
 	if err != nil {
 		return err
 	}
@@ -59,7 +59,7 @@ func (p *Store) loadActorRoles(ctx context.Context, actor *authz.Actor) error {
 	for rows.Next() {
 		var enrollment authz.Enrollment
 		var role, state string
-		if err := rows.Scan(&enrollment.SeasonID, &role, &state); err != nil {
+		if err := rows.Scan(&enrollment.SeasonID, &role, &state, &enrollment.StudentLevel); err != nil {
 			return err
 		}
 		enrollment.Role = authz.SeasonRole(role)

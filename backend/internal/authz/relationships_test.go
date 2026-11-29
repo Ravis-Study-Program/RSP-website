@@ -53,13 +53,13 @@ func TestSeasonAccessUsesCurrentAffiliation(t *testing.T) {
 		enrollments []Enrollment
 		want        bool
 	}{
-		{"active member", []Enrollment{{"s", Mentor, Active}}, true},
-		{"alumnus", []Enrollment{{"s", Student, Completed}}, true},
-		{"completed mentor only", []Enrollment{{"s", Mentor, Completed}}, true},
-		{"completed coordinator with another active enrollment", []Enrollment{{"s", Coordinator, Completed}, {"other", Mentor, Active}}, true},
-		{"completed mentor with alumni affiliation", []Enrollment{{"s", Mentor, Completed}, {"other", Student, Completed}}, true},
-		{"kicked from requested season with alumni access", []Enrollment{{"s", Student, Kicked}, {"other", Student, Completed}}, true},
-		{"shared season browsing", []Enrollment{{"other", Mentor, Active}}, true},
+		{"active member", []Enrollment{{SeasonID: "s", Role: Mentor, State: Active}}, true},
+		{"alumnus", []Enrollment{{SeasonID: "s", Role: Student, State: Completed}}, true},
+		{"completed mentor only", []Enrollment{{SeasonID: "s", Role: Mentor, State: Completed}}, true},
+		{"completed coordinator with another active enrollment", []Enrollment{{SeasonID: "s", Role: Coordinator, State: Completed}, {SeasonID: "other", Role: Mentor, State: Active}}, true},
+		{"completed mentor with alumni affiliation", []Enrollment{{SeasonID: "s", Role: Mentor, State: Completed}, {SeasonID: "other", Role: Student, State: Completed}}, true},
+		{"kicked from requested season with alumni access", []Enrollment{{SeasonID: "s", Role: Student, State: Kicked}, {SeasonID: "other", Role: Student, State: Completed}}, true},
+		{"shared season browsing", []Enrollment{{SeasonID: "other", Role: Mentor, State: Active}}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

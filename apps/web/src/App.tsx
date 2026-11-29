@@ -1,3 +1,4 @@
+import { canUsePracticeFeatures } from '@/seasonAccess';
 import {
   QueryClient,
   QueryClientProvider,
@@ -124,6 +125,14 @@ function ProtectedShell() {
   )
     return <Navigate to="/forbidden" replace />;
   return <AppShell />;
+}
+
+function RequirePracticeFeatures() {
+  const user = useCurrentUser();
+  if (user.isLoading) return <PageSkeleton label="Checking practice access" />;
+  if (!canUsePracticeFeatures(user.data))
+    return <Navigate to="/forbidden" replace />;
+  return <Outlet />;
 }
 
 function RequireAdmin() {
@@ -290,19 +299,6 @@ export const routeObjects: RouteObject[] = [
         }),
       },
       {
-        path: '/seasons/:slug/leetcode',
-        lazy: async () => ({
-          Component: (await import('@/pages/LeetCodePage')).LeetCodePage,
-        }),
-      },
-      {
-        path: '/seasons/:slug/mock-interviews',
-        lazy: async () => ({
-          Component: (await import('@/pages/MockInterviewsPage'))
-            .MockInterviewsPage,
-        }),
-      },
-      {
         path: '/seasons/:slug/people',
         lazy: async () => ({
           Component: (await import('@/pages/PeoplePage')).PeoplePage,
@@ -334,17 +330,35 @@ export const routeObjects: RouteObject[] = [
         }),
       },
       {
-        path: '/leetcode',
-        lazy: async () => ({
-          Component: (await import('@/pages/LeetCodePage')).LeetCodePage,
-        }),
-      },
-      {
-        path: '/mock-interviews',
-        lazy: async () => ({
-          Component: (await import('@/pages/MockInterviewsPage'))
-            .MockInterviewsPage,
-        }),
+        element: <RequirePracticeFeatures />,
+        children: [
+          {
+            path: '/leetcode',
+            lazy: async () => ({
+              Component: (await import('@/pages/LeetCodePage')).LeetCodePage,
+            }),
+          },
+          {
+            path: '/mock-interviews',
+            lazy: async () => ({
+              Component: (await import('@/pages/MockInterviewsPage'))
+                .MockInterviewsPage,
+            }),
+          },
+          {
+            path: '/seasons/:slug/leetcode',
+            lazy: async () => ({
+              Component: (await import('@/pages/LeetCodePage')).LeetCodePage,
+            }),
+          },
+          {
+            path: '/seasons/:slug/mock-interviews',
+            lazy: async () => ({
+              Component: (await import('@/pages/MockInterviewsPage'))
+                .MockInterviewsPage,
+            }),
+          },
+        ],
       },
       {
         path: '/people',

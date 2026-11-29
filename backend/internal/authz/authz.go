@@ -28,9 +28,10 @@ const (
 )
 
 type Enrollment struct {
-	SeasonID string
-	Role     SeasonRole
-	State    EnrollmentState
+	SeasonID     string
+	Role         SeasonRole
+	State        EnrollmentState
+	StudentLevel string
 }
 
 type Actor struct {
@@ -144,6 +145,28 @@ func (a Actor) CanRequestJobReferral() bool {
 // CanRecordActivity preserves personal recording after a member leaves a season.
 func (a Actor) CanRecordActivity() bool {
 	return a.authenticated() && (len(a.Enrollments) > 0 || a.IsDirectorOrSystemAdmin())
+}
+
+// CanUsePracticeFeatures disables LeetCode and mocks for active beginners.
+// Other active memberships and global roles retain their existing access.
+func (a Actor) CanUsePracticeFeatures() bool {
+	if !a.authenticated() {
+		return false
+	}
+	if a.IsDirectorOrSystemAdmin() {
+		return true
+	}
+	beginner := false
+	for _, e := range a.Enrollments {
+		if e.State != Active {
+			continue
+		}
+		if e.Role != Student || e.StudentLevel != "beginner" {
+			return true
+		}
+		beginner = true
+	}
+	return !beginner
 }
 
 // CanReadSharedActivity permits program members and student alumni to read

@@ -66,6 +66,7 @@ export function adaptCurrentUser(user: Me): CurrentUser {
     globalRoles: [...user.globalRoles],
     seasonRoles: user.seasonRoles.map((membership) => ({ ...membership })),
     alumni: user.alumni,
+    practiceEnabled: user.practiceEnabled,
     attemptCount: user.attemptCount,
     mockInterviewCount: user.mockInterviewCount,
   };

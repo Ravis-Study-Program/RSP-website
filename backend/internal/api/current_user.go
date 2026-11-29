@@ -21,10 +21,11 @@ type currentUserSeasonRole struct {
 
 type currentUserResponse struct {
 	accounts.User
-	EmailVerified bool                    `json:"emailVerified"`
-	MFAVerified   bool                    `json:"mfaVerified"`
-	SeasonRoles   []currentUserSeasonRole `json:"seasonRoles"`
-	Alumni        bool                    `json:"alumni"`
+	EmailVerified   bool                    `json:"emailVerified"`
+	MFAVerified     bool                    `json:"mfaVerified"`
+	SeasonRoles     []currentUserSeasonRole `json:"seasonRoles"`
+	Alumni          bool                    `json:"alumni"`
+	PracticeEnabled bool                    `json:"practiceEnabled"`
 }
 
 func (a *API) loadCurrentUserSeasonRoles(ctx context.Context, enrollments []authz.Enrollment) ([]currentUserSeasonRole, error) {
@@ -48,11 +49,12 @@ func (a *API) loadCurrentUserSeasonRoles(ctx context.Context, enrollments []auth
 
 func buildCurrentUserResponse(actor authz.Actor, user accounts.User, roles []currentUserSeasonRole, now time.Time) currentUserResponse {
 	return currentUserResponse{
-		User:          user,
-		EmailVerified: actor.EmailVerified,
-		MFAVerified:   actor.HasRecentMFA(now),
-		SeasonRoles:   roles,
-		Alumni:        actor.IsStudentAlumnus(),
+		User:            user,
+		EmailVerified:   actor.EmailVerified,
+		MFAVerified:     actor.HasRecentMFA(now),
+		SeasonRoles:     roles,
+		Alumni:          actor.IsStudentAlumnus(),
+		PracticeEnabled: actor.CanUsePracticeFeatures(),
 	}
 }
 

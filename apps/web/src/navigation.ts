@@ -10,6 +10,7 @@ import {
 } from '@tabler/icons-react';
 import type { ComponentType } from 'react';
 
+import { canUsePracticeFeatures } from '@/seasonAccess';
 import { getSelectedSeasonSlug } from '@/selectedSeason';
 import type { CurrentUser, Season, SeasonRole } from '@/types';
 
@@ -192,7 +193,12 @@ export function navigationItems(
       to: '/admin/enrollments',
       icon: IconAdjustments,
     });
-  return items;
+  return canUsePracticeFeatures(user)
+    ? items
+    : items.filter(
+        (item) =>
+          item.section !== 'leetcode' && item.section !== 'mock-interviews',
+      );
 }
 
 export function navigationItemActive(item: NavItem, pathname: string) {
