@@ -8,18 +8,34 @@ import {
 import type {
   JobApplication,
   JobApplicationStatus,
+  JobCategory,
   JobStageEditInput,
+  JobType,
 } from '@/api/generated/models';
-import { useJobActions, useJobPositionProgress } from '@/api/jobs';
+import {
+  useJobActions,
+  useJobCompanies,
+  useJobPositionProgress,
+} from '@/api/jobs';
+import { LabelHint } from '@/components/Common';
 import { useJobsUser } from '@/components/JobsShell';
 import { FormDialog, NamedConfirmation } from '@/components/Dialogs';
+import { JobCompanyField } from '@/components/JobCompanyField';
 import { JobSelect } from '@/components/JobForms';
+import { StatusBadge } from '@/components/StatusBadge';
 import { AppDatePicker } from '@/components/AppDatePicker';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Field, FieldLabel, FieldError } from '@/components/ui/field';
-import { jobApplicationStatuses, localJobDate } from '@/jobs';
+import {
+  applicationRole,
+  jobApplicationStatuses,
+  jobCategories,
+  jobTypes,
+  localJobDate,
+} from '@/jobs';
 import { compareJobStageDates, isMergedAppliedNote } from '@/jobStages';
 import { JobStageNameField } from '@/components/JobStageFields';
 
@@ -34,10 +50,29 @@ export function JobApplicationForm({
 }) {
   const user = useJobsUser();
   const save = useJobActions(user?.id);
-  const progress = useJobPositionProgress(application.position.id);
+  const role = applicationRole(application);
+  const isCustom = role.isCustom;
+  const companies = useJobCompanies();
+  const progress = useJobPositionProgress(role.positionId, !isCustom);
   const prefix = useId();
   const [status, setStatus] = useState(application.status);
   const [shareProgress, setShareProgress] = useState(application.shareProgress);
+  const [companyName, setCompanyName] = useState(role.companyName);
+  const [companyTouched, setCompanyTouched] = useState(false);
+  const [category, setCategory] = useState<JobCategory>(role.category);
+  const [categoryTouched, setCategoryTouched] = useState(false);
+  const [roleTitle, setRoleTitle] = useState(role.title);
+  const [jobType, setJobType] = useState<JobType>(role.jobType);
+  const [applicationUrl, setApplicationUrl] = useState(role.applicationUrl);
+  const [locations, setLocations] = useState(role.locations.join('\n'));
+  const [roleNotes, setRoleNotes] = useState(role.notes);
+  const matchedCompany = companies.data?.find(
+    (c) => c.name.toLowerCase() === companyName.trim().toLowerCase(),
+  );
+  const effectiveCategory =
+    companyTouched && !categoryTouched && matchedCompany
+      ? matchedCompany.category
+      : category;
   const [stages, setStages] = useState<DraftStage[]>(() =>
     application.stages
       .filter((stage) => !isMergedAppliedNote(stage) || stage.notes.trim())
@@ -79,7 +114,22 @@ export function JobApplicationForm({
     try {
       await save(`/me/job-applications/${application.id}`, 'PUT', {
         status,
-        shareProgress,
+        ...(isCustom
+          ? {
+              customPosition: {
+                companyName,
+                category: effectiveCategory,
+                title: roleTitle,
+                jobType,
+                applicationUrl: applicationUrl.trim(),
+                locations: locations
+                  .split('\n')
+                  .map((v) => v.trim())
+                  .filter(Boolean),
+                notes: roleNotes,
+              },
+            }
+          : { shareProgress }),
         date: localJobDate(),
         stages: stages
           .filter((stage) => !isMergedAppliedNote(stage) || stage.notes.trim())
@@ -113,36 +163,132 @@ export function JobApplicationForm({
         onSubmit={(event) => void submit(event)}
       >
         <div className="-mx-4 grid min-h-0 gap-6 overflow-y-auto overscroll-contain px-4 pb-4">
-          <p className="text-sm text-muted-foreground">
-            {application.position.title} at {application.position.company.name}
-          </p>
+          {isCustom ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge tone="muted">Private</StatusBadge>
+              <span className="text-sm text-muted-foreground">
+                Only visible to you. Progress sharing is disabled.
+              </span>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {role.title} at {role.companyName}
+            </p>
+          )}
           <fieldset disabled={pending} className="grid min-w-0 gap-6">
+            {isCustom && (
+              <section
+                className="grid gap-4"
+                aria-labelledby={`${prefix}-role`}
+              >
+                <h3 id={`${prefix}-role`} className="text-sm font-semibold">
+                  Position Details
+                </h3>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <JobCompanyField
+                    value={companyName}
+                    onChange={(next) => {
+                      setCompanyTouched(true);
+                      setCompanyName(next);
+                    }}
+                    createLabel="use"
+                  />
+                  <JobSelect
+                    label="Company Category"
+                    value={effectiveCategory}
+                    options={jobCategories}
+                    onChange={(value) => {
+                      setCategoryTouched(true);
+                      setCategory(value as JobCategory);
+                    }}
+                  />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor={`${prefix}-role-title`}>
+                      Job Title
+                    </FieldLabel>
+                    <Input
+                      id={`${prefix}-role-title`}
+                      required
+                      maxLength={300}
+                      value={roleTitle}
+                      onChange={(e) => setRoleTitle(e.target.value)}
+                    />
+                  </Field>
+                  <JobSelect
+                    label="Job Type"
+                    value={jobType}
+                    options={jobTypes}
+                    onChange={(value) => setJobType(value as JobType)}
+                  />
+                </div>
+                <Field>
+                  <FieldLabel htmlFor={`${prefix}-role-url`}>
+                    Application Link <LabelHint>optional</LabelHint>
+                  </FieldLabel>
+                  <Input
+                    id={`${prefix}-role-url`}
+                    type="url"
+                    maxLength={2048}
+                    placeholder="https://"
+                    value={applicationUrl}
+                    onChange={(e) => setApplicationUrl(e.target.value)}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={`${prefix}-role-locations`}>
+                    Locations <LabelHint>optional, one per line</LabelHint>
+                  </FieldLabel>
+                  <Textarea
+                    id={`${prefix}-role-locations`}
+                    rows={2}
+                    value={locations}
+                    onChange={(e) => setLocations(e.target.value)}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={`${prefix}-role-notes`}>
+                    Position Notes <LabelHint>optional</LabelHint>
+                  </FieldLabel>
+                  <Textarea
+                    id={`${prefix}-role-notes`}
+                    maxLength={10000}
+                    rows={3}
+                    value={roleNotes}
+                    onChange={(e) => setRoleNotes(e.target.value)}
+                  />
+                </Field>
+              </section>
+            )}
             <JobSelect
               label="Status"
               value={status}
               options={jobApplicationStatuses}
               onChange={(value) => setStatus(value as JobApplicationStatus)}
             />
-            <div className="grid gap-2">
-              <Field orientation="horizontal" className="items-center gap-2">
-                <Checkbox
-                  id={`${prefix}-share`}
-                  checked={shareProgress}
-                  onCheckedChange={setShareProgress}
-                  aria-describedby={`${prefix}-share-hint`}
-                />
-                <FieldLabel htmlFor={`${prefix}-share`}>
-                  Share Progress
-                </FieldLabel>
-              </Field>
-              <p
-                id={`${prefix}-share-hint`}
-                className="text-sm text-muted-foreground"
-              >
-                Anyone browsing this position can see shared stage names and
-                counts. Your name, dates and notes stay private.
-              </p>
-            </div>
+            {!isCustom && (
+              <div className="grid gap-2">
+                <Field orientation="horizontal" className="items-center gap-2">
+                  <Checkbox
+                    id={`${prefix}-share`}
+                    checked={shareProgress}
+                    onCheckedChange={setShareProgress}
+                    aria-describedby={`${prefix}-share-hint`}
+                  />
+                  <FieldLabel htmlFor={`${prefix}-share`}>
+                    Share Progress
+                  </FieldLabel>
+                </Field>
+                <p
+                  id={`${prefix}-share-hint`}
+                  className="text-sm text-muted-foreground"
+                >
+                  Anyone browsing this position can see shared stage names and
+                  counts. Your name, dates and notes stay private.
+                </p>
+              </div>
+            )}
             <section
               className="grid gap-3"
               aria-labelledby={`${prefix}-stages`}
@@ -295,7 +441,7 @@ export function JobApplicationForm({
           <Button
             type="button"
             variant="destructive"
-            className="mr-auto"
+            className="mr-auto text-[color-mix(in_srgb,var(--destructive)_78%,var(--foreground))]"
             disabled={pending}
             onClick={() => setRemove(true)}
           >
@@ -320,8 +466,8 @@ export function JobApplicationForm({
       {remove && (
         <NamedConfirmation
           open
-          name={application.position.title}
-          title={`Remove application for ${application.position.company.name} (${application.position.title})?`}
+          name={role.title}
+          title={`Remove application for ${role.companyName} (${role.title})?`}
           actionLabel="Remove Application"
           confirmLabel="Confirm"
           requireTyping={false}

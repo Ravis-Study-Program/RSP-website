@@ -482,3 +482,261 @@ func TestJobsEditApplicationIsAtomicAndPrivate(t *testing.T) {
 		t.Fatalf("stage replacement failed: %#v", saved)
 	}
 }
+
+func TestJobsCustomApplicationsArePrivateAndEditable(t *testing.T) {
+	f, h := jobFixture(t)
+	publicPos := newJob(t, h, "board-role", "Sydney")
+	publicAppID := applyJob(t, h, "member", publicPos.ID)
+
+	customInput := jobs.CustomApplicationInput{
+		CustomPosition: jobs.CustomPosition{
+			CompanyName: "Stealth Quantum Labs",
+			Category:    "quant",
+			Title:       "Invite-Only Intern",
+			JobType:     "intern",
+			Notes:       "Recruiter email outreach",
+		},
+		Date: "2026-11-10",
+	}
+	jobCall(t, h, "POST", "/me/job-applications/custom", "", customInput, http.StatusUnauthorized)
+	for _, token := range []string{"unverified", "suspended"} {
+		jobCall(t, h, "POST", "/me/job-applications/custom", token, customInput, http.StatusForbidden)
+	}
+	res := jobCall(t, h, "POST", "/me/job-applications/custom", "member", customInput, http.StatusCreated)
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &created); err != nil || created.ID == "" {
+		t.Fatalf("custom application id missing: %s %v", res.Body, err)
+	}
+
+	// Custom roles and their companies must never leak to public board endpoints.
+	for _, path := range []string{"/jobs/positions", "/jobs/companies"} {
+		pub := jobCall(t, h, "GET", path, "", nil, http.StatusOK)
+		if strings.Contains(pub.Body.String(), "Stealth Quantum Labs") || strings.Contains(pub.Body.String(), "Invite-Only Intern") {
+			t.Fatalf("private custom role leaked via %s: %s", path, pub.Body)
+		}
+	}
+
+	apps := readApplications(t, h, "member")
+	var customApp *jobs.Application
+	for i := range apps {
+		if apps[i].ID == created.ID {
+			customApp = &apps[i]
+		}
+	}
+	if customApp == nil || customApp.Position != nil || customApp.CustomPosition == nil || customApp.ShareProgress {
+		t.Fatalf("unexpected custom application: %#v", customApp)
+	}
+	if customApp.CustomPosition.CompanyName != "Stealth Quantum Labs" || customApp.CustomPosition.ApplicationURL != "" || len(customApp.Stages) != 1 || customApp.Stages[0].Title != "Applied" {
+		t.Fatalf("unexpected custom role data: %#v", customApp)
+	}
+
+	// Other accounts—including staff—cannot read or modify private custom roles.
+	for _, token := range []string{"mentor", "coordinator", "director", "system_admin"} {
+		if len(readApplications(t, h, token)) != 0 {
+			t.Fatalf("%s read someone else's custom application", token)
+		}
+		jobCall(t, h, "DELETE", "/me/job-applications/"+created.ID, token, nil, http.StatusNotFound)
+	}
+
+	// Private custom roles cannot enable ShareProgress; shared apps cannot set CustomPosition.
+	yes := true
+	jobCall(t, h, "PUT", "/me/job-applications/"+created.ID, "member", jobs.ApplicationEdit{
+		Status:        "active",
+		Date:          "2026-11-11",
+		ShareProgress: &yes,
+		Stages: []jobs.StageEdit{
+			{ID: customApp.Stages[0].ID, StageInput: jobs.StageInput{Title: "Applied", Date: "2026-11-10"}},
+		},
+	}, http.StatusBadRequest)
+	publicApp := readApplications(t, h, "member")
+	var pubInitial jobs.Stage
+	for _, app := range publicApp {
+		if app.ID == publicAppID {
+			pubInitial = app.Stages[0]
+		}
+	}
+	jobCall(t, h, "PUT", "/me/job-applications/"+publicAppID, "member", jobs.ApplicationEdit{
+		Status:         "active",
+		Date:           "2026-11-11",
+		CustomPosition: &customInput.CustomPosition,
+		Stages: []jobs.StageEdit{
+			{ID: pubInitial.ID, StageInput: jobs.StageInput{Title: "Applied", Date: pubInitial.Date}},
+		},
+	}, http.StatusBadRequest)
+
+	// Atomic edit of custom role details + stages + status.
+	updatedRole := jobs.CustomPosition{
+		CompanyName:    "Stealth Quantum Updated",
+		Category:       "big_tech",
+		Title:          "Research Software Intern",
+		JobType:        "grad",
+		ApplicationURL: "https://stealth.example.com/apply/42",
+		Locations:      []string{"Sydney", "Remote"},
+		Notes:          "Updated private note",
+	}
+	jobCall(t, h, "PUT", "/me/job-applications/"+created.ID, "member", jobs.ApplicationEdit{
+		Status:         "offer",
+		Date:           "2026-11-15",
+		CustomPosition: &updatedRole,
+		Stages: []jobs.StageEdit{
+			{ID: customApp.Stages[0].ID, StageInput: jobs.StageInput{Title: "Applied", Date: "2026-11-10", Notes: "Applied via email"}},
+			{StageInput: jobs.StageInput{Title: "Technical Screen", Date: "2026-11-12", Notes: "Algorithms round"}},
+		},
+	}, http.StatusNoContent)
+
+	apps = readApplications(t, h, "member")
+	customApp = nil
+	for i := range apps {
+		if apps[i].ID == created.ID {
+			customApp = &apps[i]
+		}
+	}
+	if customApp == nil || customApp.Status != "offer" || customApp.ShareProgress || customApp.CustomPosition == nil ||
+		customApp.CustomPosition.CompanyName != "Stealth Quantum Updated" ||
+		customApp.CustomPosition.ApplicationURL != "https://stealth.example.com/apply/42" ||
+		len(customApp.CustomPosition.Locations) != 2 || len(customApp.Stages) != 3 || customApp.Stages[1].Title != "Technical Screen" {
+		t.Fatalf("custom application edit failed: %#v", customApp)
+	}
+
+	// Pseudonymization removes custom applications and reports.
+	ctx := context.Background()
+	jobCall(t, h, "PUT", "/jobs/positions/"+publicPos.ID+"/report", "member", jobs.PositionReportInput{Reason: jobs.ReportReasonBadJob}, http.StatusNoContent)
+	if _, err := f.pool.Exec(ctx, `INSERT INTO app.user_auth_links(auth_subject,user_id,provider,provider_account_id) VALUES('custom-user',$1,'credential','custom-user')`, studentID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.ApplyIdentityEvent(ctx, accounts.IdentityEvent{EventID: "custom-deletion", AuthUserID: "custom-user", Type: "auth_pseudonymized", SecurityVersion: 2, OccurredAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"job_applications", "job_position_reports"} {
+		var count int
+		if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM app.`+table).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != 0 {
+			t.Fatalf("rows remained in %s after pseudonymization", table)
+		}
+	}
+}
+
+func TestJobsPositionReportsAndDeletePreservesApplications(t *testing.T) {
+	f, h := jobFixture(t)
+	p := newJob(t, h, "reportable", "Sydney")
+	dup := newJob(t, h, "duplicate-source", "Melbourne")
+
+	readPosition := func(id string) jobs.Position {
+		t.Helper()
+		res := jobCall(t, h, "GET", "/jobs/positions/"+id, "", nil, http.StatusOK)
+		for _, secret := range []string{studentID, otherID} {
+			if strings.Contains(res.Body.String(), secret) {
+				t.Fatalf("reporter ID leaked in public position: %s", res.Body)
+			}
+		}
+		var pos jobs.Position
+		if err := json.Unmarshal(res.Body.Bytes(), &pos); err != nil {
+			t.Fatal(err)
+		}
+		return pos
+	}
+
+	readMyReports := func(token string) []jobs.UserPositionReport {
+		t.Helper()
+		res := jobCall(t, h, "GET", "/me/job-reports", token, nil, http.StatusOK)
+		var out struct {
+			Items []jobs.UserPositionReport `json:"items"`
+		}
+		if err := json.Unmarshal(res.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Items
+	}
+
+	// Auth and validation checks.
+	jobCall(t, h, "GET", "/me/job-reports", "", nil, http.StatusUnauthorized)
+	jobCall(t, h, "PUT", "/jobs/positions/"+p.ID+"/report", "", jobs.PositionReportInput{Reason: jobs.ReportReasonBadJob}, http.StatusUnauthorized)
+	for _, token := range []string{"unverified", "suspended"} {
+		jobCall(t, h, "PUT", "/jobs/positions/"+p.ID+"/report", token, jobs.PositionReportInput{Reason: jobs.ReportReasonBadJob}, http.StatusForbidden)
+	}
+	jobCall(t, h, "PUT", "/jobs/positions/"+p.ID+"/report", "member", jobs.PositionReportInput{Reason: "invalid"}, http.StatusBadRequest)
+
+	// Two users report; counts aggregate and stay deduplicated per user.
+	jobCall(t, h, "PUT", "/jobs/positions/"+p.ID+"/report", "member", jobs.PositionReportInput{Reason: jobs.ReportReasonBadJob}, http.StatusNoContent)
+	jobCall(t, h, "PUT", "/jobs/positions/"+p.ID+"/report", "mentor", jobs.PositionReportInput{Reason: jobs.ReportReasonClosed}, http.StatusNoContent)
+	if got := readPosition(p.ID).ReportCounts; got != (jobs.ReportCounts{BadJob: 1, Duplicate: 0, Closed: 1}) {
+		t.Fatalf("unexpected report counts: %+v", got)
+	}
+	if mine := readMyReports("member"); len(mine) != 1 || mine[0].PositionID != p.ID || mine[0].Reason != jobs.ReportReasonBadJob {
+		t.Fatalf("unexpected member reports: %+v", mine)
+	}
+
+	// Switching reason replaces the user's open report instead of double-counting.
+	jobCall(t, h, "PUT", "/jobs/positions/"+p.ID+"/report", "member", jobs.PositionReportInput{Reason: jobs.ReportReasonDuplicate}, http.StatusNoContent)
+	if got := readPosition(p.ID).ReportCounts; got != (jobs.ReportCounts{BadJob: 0, Duplicate: 1, Closed: 1}) {
+		t.Fatalf("switching reason did not update counts: %+v", got)
+	}
+
+	// Withdrawing decrements the count.
+	jobCall(t, h, "DELETE", "/jobs/positions/"+p.ID+"/report", "member", nil, http.StatusNoContent)
+	if got := readPosition(p.ID).ReportCounts; got != (jobs.ReportCounts{BadJob: 0, Duplicate: 0, Closed: 1}) {
+		t.Fatalf("withdrawing report did not decrement counts: %+v", got)
+	}
+	if mine := readMyReports("member"); len(mine) != 0 {
+		t.Fatalf("withdrawn report still listed: %+v", mine)
+	}
+
+	// Closing a position auto-resolves open closed reports and rejects new closed reports.
+	closeInput := jobs.PositionInput{CompanyName: p.Company.Name, Category: p.Company.Category, Title: p.Title, JobType: p.JobType, ApplicationURL: p.ApplicationURL, Locations: p.Locations, Status: "closed"}
+	jobCall(t, h, "PATCH", "/jobs/positions/"+p.ID, "coordinator", closeInput, http.StatusOK)
+	if got := readPosition(p.ID).ReportCounts; got != (jobs.ReportCounts{}) {
+		t.Fatalf("closing position did not resolve closed report: %+v", got)
+	}
+	jobCall(t, h, "PUT", "/jobs/positions/"+p.ID+"/report", "member", jobs.PositionReportInput{Reason: jobs.ReportReasonClosed}, http.StatusBadRequest)
+	jobCall(t, h, "PUT", "/jobs/positions/"+p.ID+"/report", "member", jobs.PositionReportInput{Reason: jobs.ReportReasonBadJob}, http.StatusNoContent)
+
+	// Clearing reports requires Jobs staff with recent MFA.
+	for _, token := range []string{"member", "mentor", "former-coordinator", "stale-coordinator"} {
+		jobCall(t, h, "POST", "/jobs/positions/"+p.ID+"/reports/clear", token, nil, http.StatusForbidden)
+	}
+	jobCall(t, h, "POST", "/jobs/positions/"+p.ID+"/reports/clear", "coordinator", nil, http.StatusNoContent)
+	if got := readPosition(p.ID).ReportCounts; got != (jobs.ReportCounts{}) {
+		t.Fatalf("clear reports did not zero counts: %+v", got)
+	}
+
+	// Merging resolves reports on the merged source and redirects future reports to canonical target.
+	jobCall(t, h, "PUT", "/jobs/positions/"+dup.ID+"/report", "member", jobs.PositionReportInput{Reason: jobs.ReportReasonDuplicate}, http.StatusNoContent)
+	jobCall(t, h, "POST", "/jobs/positions/"+dup.ID+"/merge", "coordinator", map[string]string{"targetId": p.ID}, http.StatusOK)
+	if mine := readMyReports("member"); len(mine) != 0 {
+		t.Fatalf("merged source report stayed open: %+v", mine)
+	}
+	jobCall(t, h, "PUT", "/jobs/positions/"+dup.ID+"/report", "member", jobs.PositionReportInput{Reason: jobs.ReportReasonBadJob}, http.StatusNoContent)
+	if got := readPosition(p.ID).ReportCounts; got.BadJob != 1 {
+		t.Fatalf("report via merged alias did not resolve to target: %+v", got)
+	}
+
+	// Deleting a bad position requires staff + MFA and preserves tracked applications privately.
+	appID := applyJob(t, h, "member", p.ID)
+	jobCall(t, h, "POST", "/me/job-applications/"+appID+"/stages", "member", jobs.StageInput{Title: "Phone Screen", Date: "2026-11-05", Notes: "Keep my prep notes"}, http.StatusCreated)
+	for _, token := range []string{"member", "mentor", "former-coordinator", "stale-coordinator"} {
+		jobCall(t, h, "DELETE", "/jobs/positions/"+p.ID, token, nil, http.StatusForbidden)
+	}
+	jobCall(t, h, "DELETE", "/jobs/positions/"+p.ID, "coordinator", nil, http.StatusNoContent)
+	jobCall(t, h, "GET", "/jobs/positions/"+p.ID, "", nil, http.StatusNotFound)
+	jobCall(t, h, "GET", "/jobs/positions/"+dup.ID, "", nil, http.StatusNotFound)
+
+	preserved := readApplications(t, h, "member")
+	if len(preserved) != 1 || preserved[0].ID != appID || preserved[0].Position != nil || preserved[0].CustomPosition == nil || preserved[0].ShareProgress {
+		t.Fatalf("application not preserved as private custom role: %#v", preserved)
+	}
+	if preserved[0].CustomPosition.CompanyName != p.Company.Name || preserved[0].CustomPosition.Title != p.Title ||
+		len(preserved[0].Stages) != 2 || preserved[0].Stages[1].Notes != "Keep my prep notes" {
+		t.Fatalf("preserved custom role lost metadata or stage notes: %#v", preserved[0])
+	}
+	var deletedAuditCount int
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM app.audit_events WHERE action='job_position.deleted' AND subject_id=$1`, p.ID).Scan(&deletedAuditCount); err != nil {
+		t.Fatal(err)
+	}
+	if deletedAuditCount != 1 {
+		t.Fatalf("expected 1 delete audit event, got %d", deletedAuditCount)
+	}
+}

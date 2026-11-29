@@ -1,8 +1,11 @@
 import type {
+  JobApplication,
   JobApplicationStatus,
   JobCategory,
   JobPosition,
   JobPositionInput,
+  JobPositionReportReason,
+  JobReportCounts,
   JobType,
 } from '@/api/generated/models';
 import type { CurrentUser } from '@/types';
@@ -73,6 +76,71 @@ export const jobTypes: { value: JobType; label: string }[] = [
   { value: 'grad', label: 'Grad' },
   { value: 'experienced', label: 'Experienced' },
 ];
+export const jobReportReasons: {
+  value: JobPositionReportReason;
+  label: string;
+}[] = [
+  { value: 'bad_job', label: 'Bad Job' },
+  { value: 'duplicate', label: 'Duplicate' },
+  { value: 'closed', label: 'Closed' },
+];
+export function reportCountForReason(
+  counts: JobReportCounts,
+  reason: JobPositionReportReason,
+) {
+  if (reason === 'bad_job') return counts.badJob;
+  if (reason === 'duplicate') return counts.duplicate;
+  return counts.closed;
+}
+export function totalReportCount(counts: JobReportCounts) {
+  return counts.badJob + counts.duplicate + counts.closed;
+}
+
+export interface ApplicationRole {
+  isCustom: boolean;
+  positionId?: string;
+  companyName: string;
+  category: JobCategory;
+  title: string;
+  jobType: JobType;
+  applicationUrl: string;
+  locations: string[];
+  eligibility: string;
+  notes: string;
+  status?: JobPosition['status'];
+  createdAt?: string;
+}
+
+export function applicationRole(application: JobApplication): ApplicationRole {
+  if (application.position) {
+    return {
+      isCustom: false,
+      positionId: application.position.id,
+      companyName: application.position.company.name,
+      category: application.position.company.category,
+      title: application.position.title,
+      jobType: application.position.jobType,
+      applicationUrl: application.position.applicationUrl,
+      locations: application.position.locations,
+      eligibility: application.position.eligibility,
+      notes: application.position.notes,
+      status: application.position.status,
+      createdAt: application.position.createdAt,
+    };
+  }
+  const custom = application.customPosition!;
+  return {
+    isCustom: true,
+    companyName: custom.companyName,
+    category: custom.category,
+    title: custom.title,
+    jobType: custom.jobType,
+    applicationUrl: custom.applicationUrl,
+    locations: custom.locations,
+    eligibility: '',
+    notes: custom.notes,
+  };
+}
 export const jobCategoryBadgeClasses: Record<JobCategory, string> = {
   faang: 'bg-job-faamg text-job-category-foreground',
   big_tech: 'bg-job-big-tech text-job-category-foreground',

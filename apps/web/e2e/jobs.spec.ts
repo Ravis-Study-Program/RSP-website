@@ -569,7 +569,7 @@ test('Members can publish a position with the shared form', async ({
   await form
     .getByLabel('Application Link')
     .fill('https://example.com/careers/graduate');
-  await form.getByLabel('Locations (One per Line)').fill('Adelaide, Australia');
+  await form.getByLabel('Locations (one per line)').fill('Adelaide, Australia');
   if (captureRoot)
     await page.screenshot({
       fullPage: true,
@@ -596,4 +596,212 @@ test('Members can publish a position with the shared form', async ({
   await expect(page.getByRole('button', { name: /Manage .* at/ })).toHaveCount(
     0,
   );
+});
+
+test('Members can track private applications without publishing them to Positions', async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('rsp-demo-role', 'student'),
+  );
+  await page.goto('/jobs/applications');
+  await page
+    .getByRole('button', { name: 'Add Private Application', exact: true })
+    .click();
+  const privateConfirm = page.getByRole('alertdialog', {
+    name: 'Add a private application?',
+    exact: true,
+  });
+  await expect(privateConfirm).toBeVisible();
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+  await privateConfirm
+    .getByRole('button', { name: 'Post on Positions Instead', exact: true })
+    .click();
+  const addPositionDialog = page.getByRole('dialog', {
+    name: 'Add Position',
+    exact: true,
+  });
+  await expect(addPositionDialog).toBeVisible();
+  await addPositionDialog
+    .getByRole('button', { name: 'Cancel', exact: true })
+    .click();
+  await expect(addPositionDialog).toBeHidden();
+  await page.getByRole('tab', { name: 'My Applications', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Add Private Application', exact: true })
+    .click();
+  await privateConfirm
+    .getByRole('button', { name: 'Add Private Application', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Add Private Application',
+    exact: true,
+  });
+  await dialog
+    .getByRole('combobox', { name: 'Company', exact: true })
+    .fill('Stealth Robotics');
+  await dialog.getByLabel('Job Title', { exact: true }).fill('Private Intern');
+  await dialog
+    .getByLabel('Position Notes (optional)')
+    .fill('Recruiter reached out over LinkedIn.');
+  await dialog
+    .getByRole('button', { name: 'Add Private Application', exact: true })
+    .click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole('status', {
+      name: 'Current stage for Private Intern at Stealth Robotics',
+      exact: true,
+    }),
+  ).toHaveText('Applied');
+  await expect(page.getByText('Private', { exact: true })).toBeVisible();
+
+  await page
+    .getByRole('button', {
+      name: 'Edit application for Private Intern at Stealth Robotics',
+      exact: true,
+    })
+    .click();
+  const editor = page.getByRole('dialog', {
+    name: 'Edit Application',
+    exact: true,
+  });
+  await expect(editor.getByText('Private', { exact: true })).toBeVisible();
+  await expect(
+    editor.getByRole('checkbox', { name: 'Share Progress' }),
+  ).toHaveCount(0);
+  await editor
+    .getByLabel('Job Title', { exact: true })
+    .fill('Private Robotics Intern');
+  await editor.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(editor).toBeHidden();
+  await expect(
+    page.getByRole('status', {
+      name: 'Current stage for Private Robotics Intern at Stealth Robotics',
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  for (const theme of ['light', 'dark']) {
+    if ((await page.locator('html').getAttribute('data-theme')) !== theme)
+      await page
+        .getByRole('button', { name: `Use ${theme} theme` })
+        .filter({ visible: true })
+        .first()
+        .click();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all(document.getAnimations().map((a) => a.finished));
+    });
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <=
+          document.documentElement.clientWidth + 1,
+      ),
+    ).toBe(true);
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+  }
+
+  await page.getByRole('tab', { name: 'Positions', exact: true }).click();
+  await page.getByPlaceholder('Search positions…').fill('Stealth Robotics');
+  await expect(page.getByText('Private Robotics Intern')).toHaveCount(0);
+});
+
+test('Inline position reporting shows counts, sorts highest first, and lets staff clear or delete safely', async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('rsp-demo-role', 'coordinator');
+    localStorage.setItem('rsp-table-page-size', '50');
+  });
+  await page.goto('/jobs');
+  const title = 'Intern Engineer';
+  const company = 'Dolby';
+  const applied = page.getByRole('checkbox', {
+    name: `Applied to ${title} at ${company}`,
+    exact: true,
+  });
+  await applied.click();
+  await expect(applied).toBeChecked();
+
+  const reportBtn = page.getByRole('button', {
+    name: new RegExp(`^Report ${title} at ${company}`),
+  });
+  await reportBtn.click();
+  await page.getByRole('menuitem', { name: /^Bad Job/ }).click();
+  await expect(reportBtn).toHaveText('1');
+
+  await reportBtn.click();
+  await expect(page.getByRole('menuitem', { name: /^Bad Job/ })).toContainText(
+    '1',
+  );
+  await page.getByRole('menuitem', { name: /^Duplicate/ }).click();
+  await expect(reportBtn).toHaveText('1');
+
+  if (testInfo.project.name.startsWith('desktop')) {
+    await page
+      .getByRole('columnheader', { name: 'Reports' })
+      .getByRole('button')
+      .click();
+    await expect(
+      page.getByRole('button', { name: /^Report / }).first(),
+    ).toHaveAccessibleName(`Report ${title} at ${company}, 1 report`);
+  }
+
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+
+  await page
+    .getByRole('button', { name: `Manage ${title} at ${company}`, exact: true })
+    .click();
+  await page
+    .getByRole('menuitem', { name: 'Clear Reports', exact: true })
+    .click();
+  const clearConfirm = page.getByRole('alertdialog');
+  await expect(clearConfirm.getByRole('textbox')).toHaveCount(0);
+  await clearConfirm
+    .getByRole('button', { name: 'Confirm', exact: true })
+    .click();
+  await expect(clearConfirm).toBeHidden();
+  await expect(reportBtn).toHaveText('');
+
+  await page
+    .getByRole('button', { name: `Manage ${title} at ${company}`, exact: true })
+    .click();
+  await page
+    .getByRole('menuitem', { name: 'Delete Position', exact: true })
+    .click();
+  const confirm = page.getByRole('alertdialog');
+  await confirm.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(confirm).toBeHidden();
+  await expect(
+    page.getByRole('button', { name: `Manage ${title} at ${company}` }),
+  ).toHaveCount(0);
+
+  await page.getByRole('tab', { name: 'My Applications', exact: true }).click();
+  await expect(
+    page.getByRole('status', {
+      name: `Current stage for ${title} at ${company}`,
+      exact: true,
+    }),
+  ).toHaveText('Applied');
+  await expect(page.getByText('Private', { exact: true })).toBeVisible();
 });

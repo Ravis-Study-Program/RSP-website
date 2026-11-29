@@ -7,6 +7,7 @@
  */
 import type { JobCompany } from './jobCompany';
 import type { JobListingStatus } from './jobListingStatus';
+import type { JobReportCounts } from './jobReportCounts';
 import type { JobType } from './jobType';
 
 export interface JobPosition {
@@ -20,4 +21,5 @@ export interface JobPosition {
   notes: string;
   status: JobListingStatus;
   createdAt: string;
+  reportCounts: JobReportCounts;
 }

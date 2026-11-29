@@ -21,10 +21,16 @@ func registerJobRoutes(mux *http.ServeMux, a *API) {
 	mux.HandleFunc("GET /api/v2/jobs/positions/{id}/progress", jobIDs(a.getJobPositionProgress))
 	mux.HandleFunc("POST /api/v2/jobs/positions", a.protected(ratelimit.Write, a.saveJobPosition))
 	mux.HandleFunc("PATCH /api/v2/jobs/positions/{id}", a.protected(ratelimit.Write, jobIDs(a.saveJobPosition)))
+	mux.HandleFunc("DELETE /api/v2/jobs/positions/{id}", a.protected(ratelimit.Write, jobIDs(a.deleteJobPosition)))
 	mux.HandleFunc("PATCH /api/v2/jobs/companies/{id}", a.protected(ratelimit.Write, jobIDs(a.updateJobCompany)))
 	mux.HandleFunc("POST /api/v2/jobs/positions/{id}/merge", a.protected(ratelimit.Write, jobIDs(a.mergeJobPositions)))
+	mux.HandleFunc("PUT /api/v2/jobs/positions/{id}/report", a.protected(ratelimit.Write, jobIDs(a.reportJobPosition)))
+	mux.HandleFunc("DELETE /api/v2/jobs/positions/{id}/report", a.protected(ratelimit.Write, jobIDs(a.deleteJobPositionReport)))
+	mux.HandleFunc("POST /api/v2/jobs/positions/{id}/reports/clear", a.protected(ratelimit.Write, jobIDs(a.clearJobPositionReports)))
+	mux.HandleFunc("GET /api/v2/me/job-reports", a.protected(ratelimit.Read, a.listMyJobReports))
 	mux.HandleFunc("GET /api/v2/me/job-applications", a.protected(ratelimit.Read, a.listJobApplications))
 	mux.HandleFunc("POST /api/v2/me/job-applications", a.protected(ratelimit.Write, a.createJobApplication))
+	mux.HandleFunc("POST /api/v2/me/job-applications/custom", a.protected(ratelimit.Write, a.createCustomJobApplication))
 	mux.HandleFunc("PATCH /api/v2/me/job-applications/{id}", a.protected(ratelimit.Write, jobIDs(a.updateJobApplicationStatus)))
 	mux.HandleFunc("DELETE /api/v2/me/job-applications/{id}", a.protected(ratelimit.Write, jobIDs(a.deleteJobApplication)))
 	mux.HandleFunc("POST /api/v2/me/job-applications/{id}/stages", a.protected(ratelimit.Write, jobIDs(a.saveJobStage)))
@@ -327,6 +333,86 @@ func (a *API) editJobApplication(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := a.db.EditJobApplication(r.Context(), actorFrom(r.Context()).UserID, r.PathValue("id"), input); err != nil {
+		if errors.Is(err, jobs.ErrCustomProgressNotAllowed) || errors.Is(err, jobs.ErrCustomRoleNotEditable) {
+			writeErrorResponse(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		a.writeStoreErrorResponse(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) createCustomJobApplication(w http.ResponseWriter, r *http.Request) {
+	var input jobs.CustomApplicationInput
+	if err := decodeJSON(r.Body, &input); err != nil {
+		writeErrorResponse(w, http.StatusBadRequest, "Enter valid private application details.")
+		return
+	}
+	if err := input.Validate(); err != nil {
+		writeErrorResponse(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	appID, err := a.db.CreateCustomJobApplication(r.Context(), actorFrom(r.Context()).UserID, input)
+	if err != nil {
+		a.writeStoreErrorResponse(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSONResponse(w, http.StatusCreated, map[string]string{"id": appID})
+}
+
+func (a *API) deleteJobPosition(w http.ResponseWriter, r *http.Request) {
+	if !requireJobStaff(w, r) {
+		return
+	}
+	if err := a.db.DeleteJobPosition(r.Context(), actorFrom(r.Context()).UserID, r.PathValue("id")); err != nil {
+		a.writeStoreErrorResponse(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) listMyJobReports(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	items, err := a.db.ListUserJobPositionReports(r.Context(), actorFrom(r.Context()).UserID)
+	if err != nil {
+		a.writeStoreErrorResponse(w, err)
+		return
+	}
+	writeJSONResponse(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (a *API) reportJobPosition(w http.ResponseWriter, r *http.Request) {
+	var input jobs.PositionReportInput
+	if err := decodeJSON(r.Body, &input); err != nil || !jobs.ValidReportReason(input.Reason) {
+		writeErrorResponse(w, http.StatusBadRequest, "Choose Bad Job, Duplicate or Closed.")
+		return
+	}
+	if err := a.db.UpsertJobPositionReport(r.Context(), actorFrom(r.Context()).UserID, r.PathValue("id"), input.Reason); err != nil {
+		if errors.Is(err, jobs.ErrPositionAlreadyClosed) {
+			writeErrorResponse(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		a.writeStoreErrorResponse(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) deleteJobPositionReport(w http.ResponseWriter, r *http.Request) {
+	if err := a.db.DeleteUserJobPositionReport(r.Context(), actorFrom(r.Context()).UserID, r.PathValue("id")); err != nil {
+		a.writeStoreErrorResponse(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) clearJobPositionReports(w http.ResponseWriter, r *http.Request) {
+	if !requireJobStaff(w, r) {
+		return
+	}
+	if err := a.db.ClearJobPositionReports(r.Context(), actorFrom(r.Context()).UserID, r.PathValue("id")); err != nil {
 		a.writeStoreErrorResponse(w, err)
 		return
 	}

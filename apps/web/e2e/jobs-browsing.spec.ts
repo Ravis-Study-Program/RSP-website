@@ -196,7 +196,7 @@ test('Added dates sort newest first and newly published positions appear first',
     .getByLabel('Application Link', { exact: true })
     .fill('https://example.com/new-engineer');
   await form
-    .getByLabel('Locations (One per Line)', { exact: true })
+    .getByLabel('Locations (one per line)', { exact: true })
     .fill('Sydney');
   const before = Date.now();
   await form

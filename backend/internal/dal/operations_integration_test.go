@@ -77,15 +77,21 @@ func TestStoreOperations(t *testing.T) {
 	if err := db.pool.QueryRow(ctx, `SELECT count(*) FROM app.job_referrals`).Scan(&referrals); err != nil || referrals != 24 {
 		t.Fatalf("fake referrals=%d error=%v", referrals, err)
 	}
-	var positions, applications, statuses, initialStages int
+	var positions, applications, customApplications, statuses, initialStages, openReports int
 	if err := db.pool.QueryRow(ctx, `SELECT count(*) FROM app.job_positions WHERE application_url LIKE 'https://example.invalid/rsp-fake-jobs/%'`).Scan(&positions); err != nil || positions != 24 {
 		t.Fatalf("fake positions=%d error=%v", positions, err)
 	}
-	if err := db.pool.QueryRow(ctx, `SELECT count(*),count(DISTINCT a.status),count(s.id) FROM app.job_applications a JOIN app.user_profiles p ON p.user_id=a.user_id LEFT JOIN app.job_application_stages s ON s.application_id=a.id AND s.initial WHERE p.slug='dev-student'`).Scan(&applications, &statuses, &initialStages); err != nil || applications != 12 || statuses != 3 || initialStages != 12 {
-		t.Fatalf("applications=%d statuses=%d initial stages=%d error=%v", applications, statuses, initialStages, err)
+	if err := db.pool.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE a.position_id IS NULL AND NOT a.share_progress),count(DISTINCT a.status),count(s.id) FROM app.job_applications a JOIN app.user_profiles p ON p.user_id=a.user_id LEFT JOIN app.job_application_stages s ON s.application_id=a.id AND s.initial WHERE p.slug='dev-student'`).Scan(&applications, &customApplications, &statuses, &initialStages); err != nil || applications != 14 || customApplications != 2 || statuses != 3 || initialStages != 14 {
+		t.Fatalf("applications=%d custom=%d statuses=%d initial stages=%d error=%v", applications, customApplications, statuses, initialStages, err)
+	}
+	if err := db.pool.QueryRow(ctx, `SELECT count(*) FROM app.job_position_reports WHERE status='open'`).Scan(&openReports); err != nil || openReports != 10 {
+		t.Fatalf("open reports=%d error=%v", openReports, err)
 	}
 	// Re-running preserves manual edits and deletions rather than resetting them.
-	if _, err := db.pool.Exec(ctx, `UPDATE app.job_referrals SET notes='Edited locally'; DELETE FROM app.job_referrals WHERE id=(SELECT id FROM app.job_referrals LIMIT 1)`); err != nil {
+	if _, err := db.pool.Exec(ctx, `
+UPDATE app.job_referrals SET notes='Edited locally';
+DELETE FROM app.job_referrals WHERE id=(SELECT id FROM app.job_referrals LIMIT 1);
+DELETE FROM app.job_position_reports WHERE id=(SELECT id FROM app.job_position_reports LIMIT 1)`); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Seed(ctx, SeedOptions{AllowExisting: true, IncludeJobs: true}); err != nil {
@@ -93,6 +99,9 @@ func TestStoreOperations(t *testing.T) {
 	}
 	if err := db.pool.QueryRow(ctx, `SELECT count(*) FROM app.job_referrals WHERE notes='Edited locally'`).Scan(&referrals); err != nil || referrals != 23 {
 		t.Fatalf("rerun changed local referrals=%d error=%v", referrals, err)
+	}
+	if err := db.pool.QueryRow(ctx, `SELECT count(*) FROM app.job_position_reports WHERE status='open'`).Scan(&openReports); err != nil || openReports != 9 {
+		t.Fatalf("rerun changed local reports=%d error=%v", openReports, err)
 	}
 	var seasons int
 	if err := db.pool.QueryRow(ctx, `SELECT count(*) FROM app.seasons WHERE slug='dev-season'`).Scan(&seasons); err != nil || seasons != 1 {

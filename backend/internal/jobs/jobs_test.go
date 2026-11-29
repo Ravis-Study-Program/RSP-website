@@ -40,3 +40,44 @@ func TestPositionAndStageValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCustomApplicationAndReportValidation(t *testing.T) {
+	c := CustomApplicationInput{
+		CustomPosition: CustomPosition{
+			CompanyName: " Stealth Labs ",
+			Title:       " Software Engineer Intern ",
+			JobType:     "intern",
+			Locations:   []string{" Sydney ", "sydney"},
+			Notes:       " Reached out directly ",
+		},
+		Date: "2026-11-10",
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatalf("valid custom application rejected: %v", err)
+	}
+	if c.CompanyName != "Stealth Labs" || c.Category != "other" || c.Title != "Software Engineer Intern" || len(c.Locations) != 1 || c.ApplicationURL != "" {
+		t.Fatalf("unexpected normalized custom application: %#v", c)
+	}
+	c.ApplicationURL = "http://insecure.example.com"
+	if err := c.Validate(); err == nil {
+		t.Fatal("insecure custom URL accepted")
+	}
+	c.ApplicationURL = "https://stealth.example.com/roles/1"
+	if err := c.Validate(); err != nil {
+		t.Fatalf("valid https custom URL rejected: %v", err)
+	}
+	c.Date = "2026-02-30"
+	if err := c.Validate(); err == nil {
+		t.Fatal("invalid custom application date accepted")
+	}
+	for _, reason := range []string{ReportReasonBadJob, ReportReasonDuplicate, ReportReasonClosed} {
+		if !ValidReportReason(reason) {
+			t.Errorf("valid report reason rejected: %q", reason)
+		}
+	}
+	for _, reason := range []string{"", "spam", "other"} {
+		if ValidReportReason(reason) {
+			t.Errorf("invalid report reason accepted: %q", reason)
+		}
+	}
+}

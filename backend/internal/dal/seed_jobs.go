@@ -9,6 +9,13 @@ import (
 // seedJobs is an additive, one-time local fixture. The transaction and marker
 // preserve manual edits (including deletions) when just fake-data runs again.
 func (s *Store) seedJobs(ctx context.Context, now time.Time) error {
+	if err := s.seedJobsV1(ctx, now); err != nil {
+		return err
+	}
+	return s.seedJobsV2(ctx, now)
+}
+
+func (s *Store) seedJobsV1(ctx context.Context, now time.Time) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -145,6 +152,209 @@ func (s *Store) seedJobs(ctx context.Context, now time.Time) error {
 		}
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO app.audit_events(action,subject_type,subject_id,data) VALUES('development_seed.jobs_v1','development_fixture','jobs-v1','{}')`); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// seedJobsV2 adds sample open position reports and private custom applications
+// once per fixture so local testing starts with reportable counts and custom
+// roles without resetting later manual clears, edits, or deletions.
+func (s *Store) seedJobsV2(ctx context.Context, now time.Time) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(context.Background())
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(73194621)`); err != nil {
+		return err
+	}
+	var exists bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM app.audit_events WHERE action='development_seed.jobs_v2')`).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return nil
+	}
+
+	rows, err := tx.Query(ctx, `
+SELECT slug, user_id
+FROM app.user_profiles
+WHERE slug IN ('dev-student','dev-mentor','dev-coordinator','dev-site-admin','dev-director','dev-admin-mentor')
+   OR starts_with(slug, 'dev-cohort-')
+ORDER BY slug`)
+	if err != nil {
+		return err
+	}
+	var studentID string
+	var loginUsers []string
+	var otherReporters []string
+	for rows.Next() {
+		var slug, userID string
+		if err = rows.Scan(&slug, &userID); err != nil {
+			rows.Close()
+			return err
+		}
+		if slug == "dev-student" {
+			studentID = userID
+		} else {
+			otherReporters = append(otherReporters, userID)
+		}
+		if slug == "dev-student" || slug == "dev-mentor" || slug == "dev-coordinator" || slug == "dev-site-admin" || slug == "dev-director" || slug == "dev-admin-mentor" {
+			loginUsers = append(loginUsers, userID)
+		}
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+
+	posRows, err := tx.Query(ctx, `
+SELECT id
+FROM app.job_positions
+WHERE status = 'open'
+  AND application_url LIKE 'https://example.invalid/rsp-fake-jobs/%'
+ORDER BY created_at DESC, id ASC
+LIMIT 4`)
+	if err != nil {
+		return err
+	}
+	var openPositions []string
+	for posRows.Next() {
+		var positionID string
+		if err = posRows.Scan(&positionID); err != nil {
+			posRows.Close()
+			return err
+		}
+		openPositions = append(openPositions, positionID)
+	}
+	err = posRows.Err()
+	posRows.Close()
+	if err != nil {
+		return err
+	}
+
+	type seededReport struct {
+		positionIdx int
+		useStudent  bool
+		reporterIdx int
+		reason      string
+		ageHours    int
+	}
+	reports := []seededReport{
+		// Row 1 (newest sample position): 3 reports from other members so signed-out
+		// visitors immediately see a reported row and students can add/toggle theirs.
+		{positionIdx: 0, reporterIdx: 0, reason: "closed", ageHours: 18},
+		{positionIdx: 0, reporterIdx: 1, reason: "closed", ageHours: 12},
+		{positionIdx: 0, reporterIdx: 2, reason: "duplicate", ageHours: 6},
+		// Position 1: 2 reports including one from dev-student so Student sees their
+		// own highlighted flag straight away.
+		{positionIdx: 1, useStudent: true, reason: "bad_job", ageHours: 24},
+		{positionIdx: 1, reporterIdx: 0, reason: "duplicate", ageHours: 10},
+		// Position 2: 4 reports across all three reasons so sorting by Report puts
+		// a multi-reason row at the top for staff triage.
+		{positionIdx: 2, reporterIdx: 0, reason: "bad_job", ageHours: 36},
+		{positionIdx: 2, reporterIdx: 1, reason: "bad_job", ageHours: 30},
+		{positionIdx: 2, reporterIdx: 2, reason: "duplicate", ageHours: 20},
+		{positionIdx: 2, reporterIdx: 3, reason: "closed", ageHours: 8},
+		// Position 3: single report.
+		{positionIdx: 3, reporterIdx: 1, reason: "bad_job", ageHours: 4},
+	}
+	for _, r := range reports {
+		if r.positionIdx >= len(openPositions) {
+			continue
+		}
+		var reporterID string
+		if r.useStudent {
+			reporterID = studentID
+		} else if r.reporterIdx < len(otherReporters) {
+			reporterID = otherReporters[r.reporterIdx]
+		}
+		if reporterID == "" {
+			continue
+		}
+		reportedAt := now.Add(-time.Duration(r.ageHours) * time.Hour)
+		if _, err = tx.Exec(ctx, `
+INSERT INTO app.job_position_reports(position_id, reporter_user_id, reason, status, created_at, updated_at)
+VALUES($1, $2, $3, 'open', $4, $4)
+ON CONFLICT (position_id, reporter_user_id) WHERE status = 'open' DO NOTHING`,
+			openPositions[r.positionIdx], reporterID, r.reason, reportedAt); err != nil {
+			return err
+		}
+	}
+
+	customRoles := []struct {
+		companyName, companyCategory, title, jobType, url, notes string
+		locations                                                []string
+		stages                                                   []struct {
+			title, notes string
+			dayOffset    int
+		}
+	}{
+		{
+			companyName:     "Acme Robotics (Private)",
+			companyCategory: "other",
+			title:           "Embedded Systems Intern",
+			jobType:         "intern",
+			url:             "",
+			locations:       []string{"Sydney, Australia"},
+			notes:           "Private application tracked outside the shared Positions board. Met the hiring manager at a university careers fair.",
+			stages: []struct {
+				title, notes string
+				dayOffset    int
+			}{
+				{title: "Applied", notes: "Sent CV and firmware project portfolio directly by email.", dayOffset: -10},
+				{title: "Technical Interview", notes: "Discussed C++, RTOS scheduling, and debugging an SPI driver.", dayOffset: -4},
+			},
+		},
+		{
+			companyName:     "Stealth FinTech",
+			companyCategory: "quant",
+			title:           "Graduate Backend Engineer",
+			jobType:         "grad",
+			url:             "https://example.invalid/private-custom-role",
+			locations:       []string{"Melbourne, Australia", "Remote, Australia"},
+			notes:           "Keeping this application private in My Applications.",
+			stages: []struct {
+				title, notes string
+				dayOffset    int
+			}{
+				{title: "Applied", notes: "Submitted application through referral link.", dayOffset: -3},
+			},
+		},
+	}
+	for _, userID := range loginUsers {
+		for _, role := range customRoles {
+			createdAt := now.AddDate(0, 0, role.stages[0].dayOffset)
+			var applicationID string
+			if err = tx.QueryRow(ctx, `
+INSERT INTO app.job_applications(
+  user_id, position_id, status, share_progress,
+  custom_company_name, custom_company_category, custom_title,
+  custom_job_type, custom_application_url, custom_locations, custom_notes,
+  created_at
+)
+VALUES($1, NULL, 'active', false, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id`,
+				userID, role.companyName, role.companyCategory, role.title,
+				role.jobType, role.url, role.locations, role.notes, createdAt,
+			).Scan(&applicationID); err != nil {
+				return err
+			}
+			for i, stage := range role.stages {
+				if _, err = tx.Exec(ctx, `
+INSERT INTO app.job_application_stages(application_id, title, happened_on, notes, initial, sort_order)
+VALUES($1, $2, $3, $4, $5, $6)`,
+					applicationID, stage.title, now.AddDate(0, 0, stage.dayOffset), stage.notes, i == 0, i,
+				); err != nil {
+					return err
+				}
+			}
+		}
+	}
+
+	if _, err = tx.Exec(ctx, `INSERT INTO app.audit_events(action,subject_type,subject_id,data) VALUES('development_seed.jobs_v2','development_fixture','jobs-v2','{}')`); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
