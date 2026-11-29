@@ -36,7 +36,7 @@ export function sortRoles<T extends string>(roles: readonly T[]): T[] {
 }
 
 /**
- * Roles to show in people lists: a person shown as a graduate, mentor or
+ * Roles to display across the app: a person shown as a graduate, mentor or
  * coordinator is not also shown as a student.
  */
 export function displayRoles<T extends string>(roles: readonly T[]): T[] {

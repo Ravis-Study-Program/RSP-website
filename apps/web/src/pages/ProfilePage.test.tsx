@@ -227,6 +227,65 @@ describe('mentor profiles', () => {
     ).not.toBeInTheDocument();
     expect(useUserAttempts).toHaveBeenCalledWith('user-2', false);
   });
+
+  it('hides the student badge for graduates and mentors while keeping the activity chart for graduates', () => {
+    const graduateMentor: Person = {
+      id: 'user-3',
+      name: 'Dev Student',
+      slug: 'dev-student',
+      initials: 'DS',
+      avatarUrl: null,
+      roles: ['mentor', 'student', 'graduate'],
+      season: 'Season One',
+      status: 'active',
+      attempts: 12,
+      interviews: 6,
+      lastActiveAt: null,
+    };
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: currentUser,
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useCurrentUser>);
+    vi.mocked(useSeasons).mockReturnValue({
+      data: { items: [] },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useSeasons>);
+    vi.mocked(useUserProfile).mockReturnValue({
+      data: graduateMentor,
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useUserProfile>);
+    vi.mocked(useUserAttempts).mockReturnValue({
+      data: { items: [] },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useUserAttempts>);
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/people/dev-student']}>
+          <Routes>
+            <Route path="/people/:slug" element={<ProfilePage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText('Mentor', { selector: 'span' })).toBeVisible();
+    expect(screen.getByText('Graduate', { selector: 'span' })).toBeVisible();
+    expect(
+      screen.queryByText('Student', { selector: 'span' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: 'Recent Activity' }),
+    ).toBeInTheDocument();
+  });
 });
 
 describe('basic profiles', () => {

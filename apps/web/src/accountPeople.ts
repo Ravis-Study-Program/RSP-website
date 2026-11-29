@@ -21,6 +21,12 @@ export function accountToPerson(account: UserPrivate): Person {
       ...new Set([
         ...account.globalRoles,
         ...account.seasonRoles.map((membership) => membership.role),
+        ...(account.seasonRoles.some(
+          (membership) =>
+            membership.role === 'student' && membership.state === 'completed',
+        )
+          ? (['graduate'] as const)
+          : []),
       ]),
     ],
     season: activeMembership?.seasonSlug ?? null,
