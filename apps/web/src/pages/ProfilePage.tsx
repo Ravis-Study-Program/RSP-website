@@ -47,7 +47,7 @@ import { ProfileActivity } from '@/components/ProfileActivity';
 import { FormDialog } from '@/components/Dialogs';
 import { TimezoneSelect } from '@/components/TimezoneSelect';
 import { ErrorState, PageSkeleton } from '@/components/StatusViews';
-import { sortRoles } from '@/sortOrder';
+import { displayRoles } from '@/sortOrder';
 import { studentWeeklyExpected } from '@/studentWeeklyExpected';
 import { canRenameSelf } from '@/seasonAccess';
 import {
@@ -113,7 +113,10 @@ export function ProfilePage() {
   const summary = useActivitySummary(hasProgramAccess ? person?.id : undefined);
   const showProgramDetails = !isSelf || hasProgramAccess;
   const showActivityChart =
-    showProgramDetails && Boolean(person?.roles.includes('student'));
+    showProgramDetails &&
+    Boolean(
+      person?.roles.some((role) => role === 'student' || role === 'graduate'),
+    );
   const chartAttempts = useUserAttempts(person?.id, showActivityChart);
   const chartInterviews = useMockInterviewSummary(
     { mode: 'all', userId: person?.id },
@@ -196,7 +199,7 @@ export function ProfilePage() {
               </p>
               {showProgramDetails ? (
                 <>
-                  {sortRoles(person.roles).map((role) => (
+                  {displayRoles(person.roles).map((role) => (
                     <RoleBadge role={role} key={role} />
                   ))}
                   {seasonsTaken.map((entry) => (

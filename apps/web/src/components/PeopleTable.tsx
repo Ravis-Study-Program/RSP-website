@@ -15,8 +15,8 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { latestMarkRank, type LatestMark } from '@/mondayMarks';
 import { updateStatusTones, type StudentUpdateStatus } from '@/mondayStatus';
 import {
+  displayRoles,
   roleSortingFn,
-  sortRoles,
   statusSortingFn,
   studentLevelSortingFn,
 } from '@/sortOrder';
@@ -123,11 +123,12 @@ export function PeopleTable({
             id: 'roles',
             header: 'Roles',
             meta: { width: 9.5 },
-            accessorFn: (person: Person) => sortRoles(person.roles).join(' '),
+            accessorFn: (person: Person) =>
+              displayRoles(person.roles).join(' '),
             sortingFn: roleSortingFn,
             cell: ({ row }: { row: { original: Person } }) => (
               <div className="flex items-center gap-2">
-                {sortRoles(row.original.roles).map((role) => (
+                {displayRoles(row.original.roles).map((role) => (
                   <RoleBadge key={role} role={role} />
                 ))}
               </div>
@@ -293,7 +294,7 @@ export function PeopleTable({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {people
-                ? sortRoles(person.roles).map((role) => (
+                ? displayRoles(person.roles).map((role) => (
                     <RoleBadge key={role} role={role} />
                   ))
                 : null}

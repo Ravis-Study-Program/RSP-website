@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils';
 import { studentLevelLabel, studentLevelTone } from '@/studentLevels';
 import type { Person, Role } from '@/types';
 import { formatProgramDate } from '@/activityDates';
-import { sortRoles } from '@/sortOrder';
+import { displayRoles } from '@/sortOrder';
 
 let currentPageTitle = '';
 const pageTitleListeners = new Set<() => void>();
@@ -292,7 +292,7 @@ export function PersonIdentity({
           </span>
         ) : showRoles ? (
           <span className="truncate text-sm text-muted-foreground">
-            {sortRoles(person.roles ?? [])
+            {displayRoles(person.roles ?? [])
               .map((role) => role.replace('_', ' '))
               .join(' · ')}
           </span>
