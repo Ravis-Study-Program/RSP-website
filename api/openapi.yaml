@@ -1243,6 +1243,41 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /seasons/{id}/members/{memberId}/reinstate:
+    parameters:
+      [
+        { $ref: '#/components/parameters/ID' },
+        { name: memberId, in: path, required: true, schema: { type: string } },
+      ]
+    post:
+      operationId: reinstateSeasonMember
+      description: Reinstates a kicked or withdrawn student, mentor or coordinator in an open season while preserving earlier removal and participation history. Requires a season administrator and recent MFA.
+      requestBody:
+        {
+          required: true,
+          content:
+            {
+              application/json:
+                { schema: { $ref: '#/components/schemas/Reasoned' } },
+            },
+        }
+      responses:
+        default: { $ref: '#/components/responses/Error' }
+        '200':
+          {
+            description: Reinstated enrollment,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/Enrollment' } },
+              },
+          }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /seasons/{id}/mentorships:
     parameters: [{ $ref: '#/components/parameters/ID' }]
     get:

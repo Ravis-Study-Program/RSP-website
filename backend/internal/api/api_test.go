@@ -143,3 +143,88 @@ func TestRequestCannotSupplyItsOwnActorID(t *testing.T) {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
 }
+
+func TestReinstateSeasonMemberRejectsUnauthorizedInvalidAndSpoofedRequests(t *testing.T) {
+	now := time.Now().UTC()
+	recent := now.Add(-time.Minute)
+	actors := map[string]authz.Actor{
+		"student": {
+			UserID:        "student",
+			EmailVerified: true,
+			AccountState:  authz.AccountActive,
+			Enrollments:   []authz.Enrollment{{SeasonID: "season-1", Role: authz.Student, State: authz.Active}},
+		},
+		"mentor": {
+			UserID:        "mentor",
+			EmailVerified: true,
+			AccountState:  authz.AccountActive,
+			Enrollments:   []authz.Enrollment{{SeasonID: "season-1", Role: authz.Mentor, State: authz.Active}},
+		},
+		"other-coordinator": {
+			UserID:        "other-coord",
+			EmailVerified: true,
+			AccountState:  authz.AccountActive,
+			Enrollments:   []authz.Enrollment{{SeasonID: "season-2", Role: authz.Coordinator, State: authz.Active}},
+			MFAAt:         &recent,
+		},
+		"completed-coordinator": {
+			UserID:        "completed-coord",
+			EmailVerified: true,
+			AccountState:  authz.AccountActive,
+			Enrollments:   []authz.Enrollment{{SeasonID: "season-1", Role: authz.Coordinator, State: authz.Completed}},
+			MFAAt:         &recent,
+		},
+		"coordinator-no-mfa": {
+			UserID:        "coord-no-mfa",
+			EmailVerified: true,
+			AccountState:  authz.AccountActive,
+			Enrollments:   []authz.Enrollment{{SeasonID: "season-1", Role: authz.Coordinator, State: authz.Active}},
+		},
+		"director-no-mfa": {
+			UserID:        "director-no-mfa",
+			EmailVerified: true,
+			AccountState:  authz.AccountActive,
+			GlobalRoles:   map[authz.GlobalRole]bool{authz.Director: true},
+		},
+		"director": {
+			UserID:        "director",
+			EmailVerified: true,
+			AccountState:  authz.AccountActive,
+			GlobalRoles:   map[authz.GlobalRole]bool{authz.Director: true},
+			MFAAt:         &recent,
+		},
+	}
+	handler := testHandler(AuthenticatorFunc(func(_ context.Context, token string) (authz.Actor, error) {
+		actor, ok := actors[token]
+		if !ok {
+			return authz.Actor{}, errors.New("unknown token")
+		}
+		return actor, nil
+	}))
+	path := "/api/v2/seasons/season-1/members/member-1/reinstate"
+
+	for _, tc := range []struct {
+		name   string
+		token  string
+		body   string
+		status int
+	}{
+		{"anonymous", "", `{"reason":"Reinstated"}`, http.StatusUnauthorized},
+		{"student", "student", `{"reason":"Reinstated"}`, http.StatusForbidden},
+		{"mentor", "mentor", `{"reason":"Reinstated"}`, http.StatusForbidden},
+		{"other season coordinator", "other-coordinator", `{"reason":"Reinstated"}`, http.StatusForbidden},
+		{"completed coordinator", "completed-coordinator", `{"reason":"Reinstated"}`, http.StatusForbidden},
+		{"coordinator without recent MFA", "coordinator-no-mfa", `{"reason":"Reinstated"}`, http.StatusForbidden},
+		{"director without recent MFA", "director-no-mfa", `{"reason":"Reinstated"}`, http.StatusForbidden},
+		{"spoofed actor field", "director", `{"reason":"Reinstated","actorId":"someone-else"}`, http.StatusBadRequest},
+		{"blank reason", "director", `{"reason":"   "}`, http.StatusBadRequest},
+		{"oversized reason", "director", `{"reason":"` + strings.Repeat("a", 501) + `"}`, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := testRequest(t, handler, http.MethodPost, path, tc.token, tc.body)
+			if res.Code != tc.status {
+				t.Fatalf("status=%d want=%d body=%s", res.Code, tc.status, res.Body.String())
+			}
+		})
+	}
+}

@@ -77,6 +77,7 @@ func registerProgramRoutes(mux *http.ServeMux, a *API) {
 	mux.HandleFunc("PUT /api/v2/seasons/{id}/members/{memberId}/requirements", a.protected(ratelimit.Write, a.putStudentRequirements))
 	mux.HandleFunc("POST /api/v2/seasons/{id}/members/{memberId}/promote", a.protected(ratelimit.Write, a.promoteSeasonMember))
 	mux.HandleFunc("POST /api/v2/seasons/{id}/members/{memberId}/remove", a.protected(ratelimit.Write, a.removeSeasonMember))
+	mux.HandleFunc("POST /api/v2/seasons/{id}/members/{memberId}/reinstate", a.protected(ratelimit.Write, a.reinstateSeasonMember))
 	mux.HandleFunc("GET /api/v2/seasons/{id}/mentorships", a.protected(ratelimit.Read, a.listMentorships))
 	mux.HandleFunc("POST /api/v2/seasons/{id}/mentorships", a.protected(ratelimit.Write, a.createMentorship))
 	mux.HandleFunc("PATCH /api/v2/seasons/{id}/mentorships/{mentorshipId}", a.protected(ratelimit.Write, a.updateMentorship))

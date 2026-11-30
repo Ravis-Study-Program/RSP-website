@@ -24,6 +24,7 @@ export function ManagePersonDialog({
   enrollment,
   seasons,
   onRemove,
+  onReinstate,
   onChanged,
   onOpenChange,
 }: {
@@ -36,6 +37,8 @@ export function ManagePersonDialog({
   seasons: Season[];
   /** Starts removing them from the season; omit when not allowed. */
   onRemove?: () => void;
+  /** Starts reinstating them to the season; omit when not allowed. */
+  onReinstate?: () => void;
   onChanged?: () => void;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -62,6 +65,7 @@ export function ManagePersonDialog({
         onOpenChange={onOpenChange}
         onSaved={onChanged}
         onRemoveFromSeason={onRemove}
+        onReinstateToSeason={onReinstate}
         before={correction}
       />
     );

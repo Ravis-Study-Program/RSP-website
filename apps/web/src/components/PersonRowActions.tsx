@@ -3,6 +3,7 @@ import {
   IconEdit,
   IconShieldLock,
   IconTrash,
+  IconUserCheck,
   IconUserMinus,
 } from '@tabler/icons-react';
 import { useState } from 'react';
@@ -10,6 +11,7 @@ import { useState } from 'react';
 import type { Enrollment } from '@/api/generated/models';
 import { ManagePersonDialog } from '@/components/ManagePersonDialog';
 import { DeleteAccountDialog } from '@/pages/AdminPage';
+import { ReinstatementDialog } from '@/components/ReinstatementDialog';
 import { RemovalDialog } from '@/components/RemovalDialog';
 import { StudentDetailsDialog } from '@/components/StudentDetailsDialog';
 import { Button } from '@/components/ui/button';
@@ -45,6 +47,9 @@ function personActions(
   const inSeason = Boolean(season && person.enrollmentId);
   const open = season?.status === 'open';
   const active = person.enrollmentState === 'active';
+  const removed =
+    person.enrollmentState === 'kicked' ||
+    person.enrollmentState === 'withdrawn';
   const canAdminister =
     inSeason && open && (isManager || isCoordinator || ownStudent);
   return {
@@ -55,6 +60,7 @@ function personActions(
       canSetStudentLevel(viewer, season),
     correct: inSeason && open && (isManager || isCoordinator),
     remove: canAdminister && active,
+    reinstate: inSeason && open && removed && (isManager || isCoordinator),
     manageAccount: isSystemAdmin,
   };
 }
@@ -80,7 +86,7 @@ export function PersonRowActions({
   onChanged: () => void;
 }) {
   const [open, setOpen] = useState<
-    'details' | 'manage' | 'remove' | 'delete' | null
+    'details' | 'manage' | 'remove' | 'reinstate' | 'delete' | null
   >(null);
   const allowed = personActions(viewer, person, season);
   const canCorrect = allowed.correct && Boolean(enrollment);
@@ -88,11 +94,12 @@ export function PersonRowActions({
     !allowed.editDetails &&
     !canCorrect &&
     !allowed.remove &&
+    !allowed.reinstate &&
     !allowed.manageAccount
   )
     return null;
   // A dialog only closes itself, so one that has just handed over to another
-  // (the manage dialog starting a removal) does not close that one.
+  // (the manage dialog starting a removal or reinstatement) does not close it.
   const close = (kind: NonNullable<typeof open>) => (next: boolean) => {
     if (!next) setOpen((current) => (current === kind ? null : current));
   };
@@ -114,6 +121,11 @@ export function PersonRowActions({
           {canCorrect || allowed.manageAccount ? (
             <DropdownMenuItem onClick={() => setOpen('manage')}>
               <IconShieldLock size={17} aria-hidden="true" /> Manage Account
+            </DropdownMenuItem>
+          ) : null}
+          {allowed.reinstate ? (
+            <DropdownMenuItem onClick={() => setOpen('reinstate')}>
+              <IconUserCheck size={17} aria-hidden="true" /> Reinstate to Season
             </DropdownMenuItem>
           ) : null}
           {/* Coordinators and administrators can also remove someone with
@@ -154,6 +166,9 @@ export function PersonRowActions({
           enrollment={canCorrect ? enrollment : undefined}
           seasons={seasons}
           onRemove={allowed.remove ? () => setOpen('remove') : undefined}
+          onReinstate={
+            allowed.reinstate ? () => setOpen('reinstate') : undefined
+          }
           onChanged={onChanged}
           onOpenChange={close('manage')}
         />
@@ -172,6 +187,16 @@ export function PersonRowActions({
           onRemoved={onChanged}
           open
           onOpenChange={close('remove')}
+        />
+      ) : null}
+      {open === 'reinstate' ? (
+        <ReinstatementDialog
+          seasonId={season?.id}
+          person={person}
+          removalReason={enrollment?.removalReason}
+          onReinstated={onChanged}
+          open
+          onOpenChange={close('reinstate')}
         />
       ) : null}
     </>
