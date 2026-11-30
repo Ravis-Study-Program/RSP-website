@@ -334,19 +334,34 @@ function ReferralRequests({
       id: 'type',
       accessorFn: (p) => jobTypes.find((t) => t.value === p.jobType)?.label,
       header: 'Job Type',
-      meta: { width: 6, filterOptions: jobTypes },
+      meta: { width: 7, filterOptions: jobTypes },
     },
     {
       accessorKey: 'eligibility',
       header: 'Eligibility Requirements',
-      cell: ({ row }) => row.original.eligibility || '—',
-      meta: { width: 11, wrap: true },
+      cell: ({ row }) => (
+        <span
+          className="block truncate"
+          title={row.original.eligibility || undefined}
+        >
+          {row.original.eligibility || '—'}
+        </span>
+      ),
+      meta: { width: 11 },
     },
     {
       id: 'locations',
       accessorFn: (p) => p.locations.join(', '),
       header: 'Locations',
-      meta: { width: 9, wrap: true },
+      cell: ({ row }) => {
+        const locations = row.original.locations.join(', ');
+        return (
+          <span className="block truncate" title={locations || undefined}>
+            {locations || '—'}
+          </span>
+        );
+      },
+      meta: { width: 10 },
     },
     {
       id: 'referrers',
@@ -443,7 +458,9 @@ function ReferralRequests({
               {position.locations.join(', ')}
             </p>
             {position.eligibility && (
-              <p className="text-sm">{position.eligibility}</p>
+              <p className="line-clamp-3 text-sm" title={position.eligibility}>
+                {position.eligibility}
+              </p>
             )}
             <div className="flex items-center justify-between gap-3 text-sm">
               <span>
