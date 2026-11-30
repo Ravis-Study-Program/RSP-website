@@ -166,6 +166,11 @@ func (a *API) createMondayUpdate(w http.ResponseWriter, r *http.Request) {
 func (a *API) deleteMondayUpdate(w http.ResponseWriter, r *http.Request) {
 	actor := actorFrom(r.Context())
 	seasonID, updateID := r.PathValue("id"), r.PathValue("updateId")
+	enrollment, enrolled := actor.Enrollment(seasonID)
+	if !enrolled || enrollment.Role != authz.Student || enrollment.State != authz.Active {
+		writeErrorResponse(w, http.StatusForbidden, "Only an active student enrollment can delete a Monday update in this season.")
+		return
+	}
 	record, err := a.db.GetMondayUpdate(r.Context(), seasonID, updateID)
 	if err != nil {
 		a.writeStoreErrorResponse(w, err)
@@ -196,6 +201,11 @@ type editMondayUpdateRequest struct {
 func (a *API) editMondayUpdate(w http.ResponseWriter, r *http.Request) {
 	actor := actorFrom(r.Context())
 	seasonID, updateID := r.PathValue("id"), r.PathValue("updateId")
+	enrollment, enrolled := actor.Enrollment(seasonID)
+	if !enrolled || enrollment.Role != authz.Student || enrollment.State != authz.Active {
+		writeErrorResponse(w, http.StatusForbidden, "Only an active student enrollment can edit a Monday update in this season.")
+		return
+	}
 	var request editMondayUpdateRequest
 	if err := decodeJSON(r.Body, &request); err != nil {
 		writeErrorResponse(w, http.StatusBadRequest, err.Error())
