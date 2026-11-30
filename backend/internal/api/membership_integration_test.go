@@ -181,9 +181,9 @@ func TestReinstateSeasonMember(t *testing.T) {
 			(SELECT count(*) FROM app.enrollment_removal_events WHERE enrollment_id=$1),
 			(SELECT count(*) FROM app.enrollment_participation WHERE enrollment_id=$1 AND ended_at IS NULL),
 			(SELECT count(*) FROM app.enrollment_participation WHERE enrollment_id=$1),
-			(SELECT count(*) FROM app.audit_events WHERE action='enrollment.reinstated' AND subject_id=$1 AND data->>'reason'='Returned after leave' AND data->>'previousState'='kicked'),
+			(SELECT count(*) FROM app.audit_events WHERE action='enrollment.reinstated' AND subject_id=$2 AND data->>'reason'='Returned after leave' AND data->>'previousState'='kicked'),
 			(SELECT count(*) FROM app.mentorships WHERE student_enrollment_id=$1 AND ended_at IS NULL)`,
-			studentMemberID).Scan(&removals, &openPeriods, &totalPeriods, &audits, &activeMentorships); err != nil {
+			studentMemberID, studentMemberID).Scan(&removals, &openPeriods, &totalPeriods, &audits, &activeMentorships); err != nil {
 			t.Fatal(err)
 		}
 		if removals != 1 || openPeriods != 1 || totalPeriods != 2 || audits != 1 || activeMentorships != 0 {
