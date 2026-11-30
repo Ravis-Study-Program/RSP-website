@@ -95,6 +95,7 @@ func main() {
 		SendInvitation:     authClient.SendInvitation,
 		SendRoleChange:     authClient.SendRoleChange,
 		SendSeasonAdded:    authClient.SendSeasonAdded,
+		SendAnnouncement:   authClient.SendAnnouncement,
 		EraseAccount:       authClient.EraseAccount,
 		RequestEmailChange: authClient.RequestEmailChange,
 		GetMFAConfigured:   authClient.GetMFAConfigured,

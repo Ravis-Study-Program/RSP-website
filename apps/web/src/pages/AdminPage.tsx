@@ -23,6 +23,7 @@ import { Input } from '@/components/ui/input';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import {
   IconArrowRight,
+  IconBell,
   IconCalendarEvent,
   IconAlertTriangle,
   IconCheck,
@@ -226,6 +227,11 @@ export function AdminPage() {
       : []),
     ...pageFor('seasons'),
     ...pageFor('weeks'),
+    {
+      title: 'Announcements',
+      icon: IconBell,
+      to: '/announcements',
+    },
   ];
   return (
     <div>

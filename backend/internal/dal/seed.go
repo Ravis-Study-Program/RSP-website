@@ -293,6 +293,9 @@ func (s *Store) seedExtras(ctx context.Context, options SeedOptions) error {
 	if err := s.seedMondayUpdates(ctx, time.Now(), options.AdminMentorEmail); err != nil {
 		return err
 	}
+	if err := s.seedAnnouncements(ctx, time.Now()); err != nil {
+		return err
+	}
 	if options.IncludeJobs {
 		return s.seedJobs(ctx, time.Now())
 	}

@@ -101,6 +101,8 @@ function ProtectedShell() {
       membership.state === 'completed' &&
       (membership.role === 'mentor' || membership.role === 'coordinator') &&
       (location.pathname === '/seasons' ||
+        location.pathname === '/announcements' ||
+        location.pathname.startsWith('/announcements/') ||
         location.pathname === `/seasons/${membership.seasonSlug}` ||
         location.pathname.startsWith(`/seasons/${membership.seasonSlug}/`) ||
         (location.pathname.startsWith('/people/') &&
@@ -268,6 +270,20 @@ export const routeObjects: RouteObject[] = [
         path: '/dashboard',
         lazy: async () => ({
           Component: (await import('@/pages/DashboardPage')).DashboardPage,
+        }),
+      },
+      {
+        path: '/announcements',
+        lazy: async () => ({
+          Component: (await import('@/pages/AnnouncementsPage'))
+            .AnnouncementsPage,
+        }),
+      },
+      {
+        path: '/announcements/:id',
+        lazy: async () => ({
+          Component: (await import('@/pages/AnnouncementsPage'))
+            .AnnouncementsPage,
         }),
       },
       {

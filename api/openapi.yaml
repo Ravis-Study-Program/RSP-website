@@ -3459,6 +3459,173 @@ paths:
             ],
         },
     }
+  /announcements:
+    get:
+      operationId: listAnnouncements
+      description: List all non-deleted announcements with viewer-specific targeting, read/acknowledgement state, and (for staff) aggregate stats.
+      responses:
+        default: { $ref: '#/components/responses/Error' }
+        '200':
+          description: Announcements list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnnouncementList' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      operationId: createAnnouncement
+      description: Publish a new announcement. Directors and system admins may target any audience; active coordinators may target their own open season.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnnouncementMutation' }
+      responses:
+        default: { $ref: '#/components/responses/Error' }
+        '201':
+          description: Created announcement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Announcement' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /announcements/summary:
+    get:
+      operationId: getAnnouncementSummary
+      description: Return the count of targeted announcements that still require reading or acknowledgement by the current user.
+      responses:
+        default: { $ref: '#/components/responses/Error' }
+        '200':
+          description: Announcement summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnnouncementSummary' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /announcements/{id}:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: getAnnouncement
+      description: Get one announcement with viewer state.
+      responses:
+        default: { $ref: '#/components/responses/Error' }
+        '200':
+          description: Announcement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Announcement' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    patch:
+      operationId: updateAnnouncement
+      description: Edit an existing announcement, optionally requiring targeted recipients to re-acknowledge and/or sending email notifications.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnnouncementMutation' }
+      responses:
+        default: { $ref: '#/components/responses/Error' }
+        '200':
+          description: Updated announcement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Announcement' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      operationId: deleteAnnouncement
+      description: Soft-delete an announcement.
+      responses:
+        default: { $ref: '#/components/responses/Error' }
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /announcements/{id}/read:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      operationId: markAnnouncementRead
+      description: Mark an announcement as read for the current targeted recipient.
+      responses:
+        default: { $ref: '#/components/responses/Error' }
+        '204': { description: Marked read }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /announcements/{id}/acknowledge:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      operationId: acknowledgeAnnouncement
+      description: Verify and record a targeted recipient's acknowledgement response.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnnouncementAckSubmission' }
+      responses:
+        default: { $ref: '#/components/responses/Error' }
+        '200':
+          description: Verification outcome
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnnouncementAckResult' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /announcements/{id}/recipients:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: listAnnouncementRecipients
+      description: Staff-only per-person read and acknowledgement breakdown for an announcement.
+      responses:
+        default: { $ref: '#/components/responses/Error' }
+        '200':
+          description: Recipients breakdown
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnnouncementRecipientList' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -5446,3 +5613,217 @@ components:
             },
           ],
       }
+    AnnouncementAckMode:
+      type: string
+      enum: [none, button, keyword, reaction, quiz]
+    AnnouncementTargetKind:
+      type: string
+      enum:
+        [
+          all,
+          season_members,
+          season_students,
+          season_mentors,
+          current_mentors,
+          graduates,
+        ]
+    AnnouncementTargetInput:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: { $ref: '#/components/schemas/AnnouncementTargetKind' }
+        seasonId: { type: string, format: uuid, nullable: true }
+    AnnouncementTarget:
+      type: object
+      additionalProperties: false
+      required: [kind, seasonId, seasonName, seasonSlug, seasonStartsAt]
+      properties:
+        kind: { $ref: '#/components/schemas/AnnouncementTargetKind' }
+        seasonId: { type: string, format: uuid, nullable: true }
+        seasonName: { type: string, nullable: true }
+        seasonSlug: { type: string, nullable: true }
+        seasonStartsAt: { type: string, format: date-time, nullable: true }
+    AnnouncementQuizQuestion:
+      type: object
+      additionalProperties: false
+      required: [prompt, options, correctIndex]
+      properties:
+        prompt: { type: string, minLength: 1, maxLength: 300 }
+        options:
+          type: array
+          minItems: 2
+          maxItems: 4
+          items: { type: string, minLength: 1, maxLength: 200 }
+        correctIndex: { type: integer, minimum: 0, maximum: 3 }
+    AnnouncementQuizQuestionPublic:
+      type: object
+      additionalProperties: false
+      required: [prompt, options]
+      properties:
+        prompt: { type: string }
+        options: { type: array, items: { type: string } }
+    AnnouncementAckConfig:
+      type: object
+      additionalProperties: false
+      properties:
+        keyword: { type: string, maxLength: 80 }
+        reaction:
+          type: string
+          enum: [star, flame, bolt, target, rocket, trophy]
+        questions:
+          type: array
+          maxItems: 5
+          items: { $ref: '#/components/schemas/AnnouncementQuizQuestion' }
+    AnnouncementAckChallenge:
+      type: object
+      additionalProperties: false
+      properties:
+        reactionOptions: { type: array, items: { type: string } }
+        questions:
+          type: array
+          items: { $ref: '#/components/schemas/AnnouncementQuizQuestionPublic' }
+    AnnouncementAuthor:
+      type: object
+      additionalProperties: false
+      required: [id, name, slug, avatarUrl]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        avatarUrl: { type: string, nullable: true }
+    AnnouncementStats:
+      type: object
+      additionalProperties: false
+      required: [recipientCount, readCount, acknowledgedCount]
+      properties:
+        recipientCount: { type: integer, format: int64, minimum: 0 }
+        readCount: { type: integer, format: int64, minimum: 0 }
+        acknowledgedCount: { type: integer, format: int64, minimum: 0 }
+    Announcement:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          title,
+          bodyHtml,
+          author,
+          pinned,
+          ackMode,
+          ackVersion,
+          targets,
+          targeted,
+          readAt,
+          acknowledgedAt,
+          needsAction,
+          canManage,
+          canViewReport,
+          createdAt,
+          updatedAt,
+          editedAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        bodyHtml: { type: string }
+        author: { $ref: '#/components/schemas/AnnouncementAuthor' }
+        pinned: { type: boolean }
+        ackMode: { $ref: '#/components/schemas/AnnouncementAckMode' }
+        ackVersion: { type: integer }
+        ackChallenge: { $ref: '#/components/schemas/AnnouncementAckChallenge' }
+        ackConfig: { $ref: '#/components/schemas/AnnouncementAckConfig' }
+        targets:
+          type: array
+          items: { $ref: '#/components/schemas/AnnouncementTarget' }
+        targeted: { type: boolean }
+        readAt: { type: string, format: date-time, nullable: true }
+        acknowledgedAt: { type: string, format: date-time, nullable: true }
+        needsAction: { type: boolean }
+        canManage: { type: boolean }
+        canViewReport: { type: boolean }
+        stats: { $ref: '#/components/schemas/AnnouncementStats' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        editedAt: { type: string, format: date-time, nullable: true }
+        emailsQueued: { type: integer }
+    AnnouncementList:
+      type: object
+      additionalProperties: false
+      required: [items, unreadCount]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Announcement' }
+        unreadCount: { type: integer, format: int64, minimum: 0 }
+    AnnouncementSummary:
+      type: object
+      additionalProperties: false
+      required: [unreadCount]
+      properties:
+        unreadCount: { type: integer, format: int64, minimum: 0 }
+    AnnouncementMutation:
+      type: object
+      additionalProperties: false
+      required: [title, bodyHtml, pinned, targets, ackMode, ackConfig]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        bodyHtml: { type: string, minLength: 1, maxLength: 50000 }
+        pinned: { type: boolean }
+        targets:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/AnnouncementTargetInput' }
+        ackMode: { $ref: '#/components/schemas/AnnouncementAckMode' }
+        ackConfig: { $ref: '#/components/schemas/AnnouncementAckConfig' }
+        requireReacknowledge: { type: boolean }
+        sendEmail: { type: boolean }
+        emailNote: { type: string, maxLength: 500 }
+    AnnouncementAckSubmission:
+      type: object
+      additionalProperties: false
+      properties:
+        keyword: { type: string, maxLength: 80 }
+        reaction: { type: string }
+        answers: { type: array, items: { type: integer, minimum: 0 } }
+    AnnouncementAckResult:
+      type: object
+      additionalProperties: false
+      required: [acknowledged, acknowledgedAt]
+      properties:
+        acknowledged: { type: boolean }
+        acknowledgedAt: { type: string, format: date-time, nullable: true }
+        correctCount: { type: integer }
+        totalCount: { type: integer }
+        message: { type: string }
+    AnnouncementRecipient:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          userId,
+          name,
+          slug,
+          avatarUrl,
+          status,
+          readAt,
+          acknowledgedAt,
+          failedAttempts,
+        ]
+      properties:
+        userId: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        avatarUrl: { type: string, nullable: true }
+        status: { type: string, enum: [acknowledged, read, unread] }
+        readAt: { type: string, format: date-time, nullable: true }
+        acknowledgedAt: { type: string, format: date-time, nullable: true }
+        failedAttempts: { type: integer, minimum: 0 }
+    AnnouncementRecipientList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/AnnouncementRecipient' }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   accountSetupEmail,
+  announcementNotificationEmail,
   deletionRecoveryEmail,
   invitationEmail,
   roleChangeEmail,
@@ -159,4 +160,23 @@ it('email change messages verify the new address and tell the old one without na
   expect(notice.subject).toBe('Your RSP email was changed');
   expect(notice.text).toContain('contact your season coordinator');
   expect(notice.text).not.toContain('new@example.test');
+});
+
+it('announcement notifications link directly to the inbox item and escape markup', () => {
+  const message = announcementNotificationEmail(
+    'student@example.test',
+    '<b>Jordan</b>',
+    'Week 1 <Kickoff>',
+    'https://rsp.test/announcements/00000000-0000-7000-8000-00000000a001',
+    'Please finish before <Sunday>.',
+    'Avery <Director>',
+  );
+  expect(message.subject).toBe('New RSP Announcement: Week 1 <Kickoff>');
+  expect(message.text).toContain('Please finish before <Sunday>.');
+  expect(message.text).toContain(
+    'Open Announcement: https://rsp.test/announcements/00000000-0000-7000-8000-00000000a001',
+  );
+  expect(message.html).toContain('&lt;b&gt;Jordan&lt;/b&gt;');
+  expect(message.html).toContain('Avery &lt;Director&gt;');
+  expect(message.html).not.toContain('<b>');
 });

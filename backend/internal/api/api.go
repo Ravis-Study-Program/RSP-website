@@ -31,6 +31,7 @@ type Config struct {
 	SendInvitation     func(context.Context, authadmin.InvitationEmailInput) error
 	SendRoleChange     func(context.Context, authadmin.RoleChangeEmailInput) error
 	SendSeasonAdded    func(context.Context, authadmin.SeasonAddedEmailInput) error
+	SendAnnouncement   func(context.Context, authadmin.AnnouncementEmailInput) error
 	EraseAccount       func(context.Context, string) error
 	DB                 *dal.Store
 	Authenticator      Authenticator
@@ -53,6 +54,7 @@ type API struct {
 	sendInvitation       func(context.Context, authadmin.InvitationEmailInput) error
 	sendRoleChange       func(context.Context, authadmin.RoleChangeEmailInput) error
 	sendSeasonAdded      func(context.Context, authadmin.SeasonAddedEmailInput) error
+	sendAnnouncement     func(context.Context, authadmin.AnnouncementEmailInput) error
 	eraseAccount         func(context.Context, string) error
 	db                   *dal.Store
 	auth                 Authenticator
@@ -89,6 +91,7 @@ func New(c Config) *API {
 		sendInvitation:       c.SendInvitation,
 		sendRoleChange:       c.SendRoleChange,
 		sendSeasonAdded:      c.SendSeasonAdded,
+		sendAnnouncement:     c.SendAnnouncement,
 		eraseAccount:         c.EraseAccount,
 		db:                   c.DB,
 		auth:                 c.Authenticator,

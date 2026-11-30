@@ -232,3 +232,26 @@ export function invitationEmail(
     expiry: 'This invitation expires in 14 days and can only be used once.',
   });
 }
+
+/** Tells a targeted member there is an announcement waiting in their RSP inbox. */
+export function announcementNotificationEmail(
+  to: string,
+  name: string,
+  title: string,
+  url: string,
+  note?: string,
+  senderName?: string,
+): EmailMessage {
+  return linkEmail({
+    to,
+    subject: `New RSP Announcement: ${title}`,
+    senderName,
+    greeting: `Hi ${name},`,
+    introduction: `A new announcement ("${title}") has been posted to your RSP inbox.`,
+    note: note || 'Open your RSP inbox to read the announcement.',
+    action: 'Open Announcement',
+    url,
+    expiry:
+      'You received this email because this announcement was targeted at your role in RSP.',
+  });
+}
