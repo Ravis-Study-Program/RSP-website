@@ -4,8 +4,10 @@ import {
   AccessPolicyError,
   buildAccessClaims,
   canPerformPrivilegedAction,
+  canVerifyBackupCodeForSession,
   isMfaRecent,
   requiresRecentMfa,
+  shouldRecordMfaConfigured,
 } from '../src/security/access-policy.js';
 
 const now = new Date('2026-08-13T12:00:00.000Z');
@@ -73,5 +75,48 @@ describe('access-token policy', () => {
         maxAgeSeconds: 300,
       }),
     ).toBe(false);
+  });
+
+  it('blocks backup-code verification before 2FA is enabled and only activates MFA via verified TOTP', () => {
+    expect(canVerifyBackupCodeForSession(false)).toBe(false);
+    expect(canVerifyBackupCodeForSession(true)).toBe(true);
+    expect(canVerifyBackupCodeForSession(undefined)).toBe(true);
+    expect(canVerifyBackupCodeForSession(null)).toBe(true);
+
+    expect(
+      shouldRecordMfaConfigured({
+        pathname: '/api/auth/two-factor/verify-backup-code',
+        preMfaTwoFactorEnabled: false,
+        persistedTwoFactorEnabled: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldRecordMfaConfigured({
+        pathname: '/api/auth/two-factor/verify-backup-code',
+        preMfaTwoFactorEnabled: false,
+        persistedTwoFactorEnabled: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldRecordMfaConfigured({
+        pathname: '/api/auth/two-factor/verify-totp',
+        preMfaTwoFactorEnabled: false,
+        persistedTwoFactorEnabled: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldRecordMfaConfigured({
+        pathname: '/api/auth/two-factor/verify-totp',
+        preMfaTwoFactorEnabled: true,
+        persistedTwoFactorEnabled: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldRecordMfaConfigured({
+        pathname: '/api/auth/two-factor/verify-totp',
+        preMfaTwoFactorEnabled: false,
+        persistedTwoFactorEnabled: true,
+      }),
+    ).toBe(true);
   });
 });

@@ -113,3 +113,31 @@ export function canPerformPrivilegedAction(options: {
   if (!requiresRecentMfa(options.globalRoles, options.seasonRole)) return true;
   return isMfaRecent(options.mfaVerifiedAt, options.now, options.maxAgeSeconds);
 }
+
+/**
+ * Backup codes may only verify an already-enabled second factor (step-up on an
+ * enabled session, or a sign-in challenge where no session exists yet). A
+ * signed-in user mid-enrollment (`twoFactorEnabled === false`) must finish
+ * setup with a live TOTP code instead.
+ */
+export function canVerifyBackupCodeForSession(
+  sessionTwoFactorEnabled: boolean | null | undefined,
+): boolean {
+  return sessionTwoFactorEnabled !== false;
+}
+
+/**
+ * Initial MFA activation may only be announced to the API when a live TOTP
+ * verification transitions the persisted auth user from disabled to enabled.
+ */
+export function shouldRecordMfaConfigured(options: {
+  readonly pathname: string;
+  readonly preMfaTwoFactorEnabled?: boolean | null;
+  readonly persistedTwoFactorEnabled?: boolean | null;
+}): boolean {
+  return (
+    options.pathname === '/api/auth/two-factor/verify-totp' &&
+    options.preMfaTwoFactorEnabled === false &&
+    options.persistedTwoFactorEnabled === true
+  );
+}

@@ -759,6 +759,35 @@ live.sequential('live Better Auth handler and PostgreSQL', () => {
     for (const backupCode of originalBackupCodes) {
       expect(stored.rows[0]?.backup_codes).not.toContain(backupCode);
     }
+    // A backup code from /enable cannot bypass live TOTP verification to
+    // activate MFA before two_factor_enabled is actually true.
+    const prematureBackup = await call('/two-factor/verify-backup-code', {
+      body: { code: originalBackupCodes[0], trustDevice: false },
+      cookies: primary,
+      backupCodeCandidate: originalBackupCodes[0],
+    });
+    expect(prematureBackup.status).toBe(400);
+    await expect(prematureBackup.json()).resolves.toMatchObject({
+      code: 'two_factor_not_enabled',
+    });
+    const stillDisabled = await pool.query<{ two_factor_enabled: boolean }>(
+      'SELECT two_factor_enabled FROM auth.users WHERE id = $1',
+      [userId],
+    );
+    expect(stillDisabled.rows[0]?.two_factor_enabled).toBe(false);
+    const prematureEvents = await pool.query<{ count: string }>(
+      "SELECT count(*)::text AS count FROM auth.lifecycle_outbox WHERE payload->>'type' = 'mfa_configured' AND payload->>'authUserId' = $1",
+      [userId],
+    );
+    expect(Number(prematureEvents.rows[0]?.count ?? '0')).toBe(0);
+    const untouchedCodes = await pool.query<{ backup_codes: string }>(
+      'SELECT backup_codes FROM auth.two_factors WHERE user_id = $1',
+      [userId],
+    );
+    expect(
+      JSON.parse(untouchedCodes.rows[0]?.backup_codes ?? '[]'),
+    ).toHaveLength(10);
+
     const setupSecret = new URL(setup.totpURI).searchParams.get('secret');
     expect(setupSecret).toBeTruthy();
     const verify = await call('/two-factor/verify-totp', {
