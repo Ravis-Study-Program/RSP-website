@@ -83,7 +83,7 @@ describe('student details dialog', () => {
       (await screen.findAllByRole('option')).map(
         (option) => option.textContent,
       ),
-    ).toEqual(['Novice', 'Beginner', 'Intermediate', 'Advanced']);
+    ).toEqual(['Beginner', 'Novice', 'Intermediate', 'Advanced']);
     await user.click(await screen.findByRole('option', { name: 'Advanced' }));
     fireEvent.change(screen.getByLabelText('Easy'), {
       target: { value: '15' },

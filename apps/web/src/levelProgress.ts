@@ -115,6 +115,11 @@ function barsFor(
   };
 }
 
+/** Whether being awarded this level has numeric LeetCode and mock targets. */
+export function hasCountedTargets(level: ProgramLevel): boolean {
+  return countedTargets[level] !== null;
+}
+
 /** Counted bars for being awarded this level. Null when the level has no numbers. */
 export function barsForLevel(
   level: ProgramLevel,

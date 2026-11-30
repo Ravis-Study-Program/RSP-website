@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import {
   barsForLevel,
+  hasCountedTargets,
   levelOrder,
   nextLevel,
   type LevelCounts,
@@ -34,16 +35,19 @@ export function LevelProgressSection({
   level: ProgramLevel;
   counts: LevelCounts | null;
 }) {
-  // The level being worked towards shows its progress; the rest stay compact.
-  const focus = nextLevel(level);
+  // The student's current level stays open with what is needed to advance
+  // to the next level; earlier levels are marked completed.
+  const target = nextLevel(level);
   const currentIndex = levelOrder.indexOf(level);
 
   return (
     <PageSection titleId="progress-title" title="Your Progress">
       <div className="flex flex-wrap items-stretch gap-2">
-        {levelOrder.map((item) => {
-          const focused = focus === item;
-          const awarded = levelOrder.indexOf(item) <= currentIndex;
+        {levelOrder.map((item, index) => {
+          const current = item === level;
+          const focused = current && target !== null;
+          const completed =
+            index < currentIndex || (current && target === null);
           return (
             <Card
               key={item}
@@ -52,7 +56,7 @@ export function LevelProgressSection({
                 'min-h-14 gap-0 py-0',
                 // Compact panels share a minimum width so short names don't look cramped.
                 focused ? 'w-auto min-w-0 grow' : 'w-fit min-w-36 shrink-0',
-                awarded || focused ? wash[item] : 'bg-card',
+                completed || current ? wash[item] : 'bg-card',
               )}
             >
               <div className="flex h-full flex-1 items-center">
@@ -63,14 +67,14 @@ export function LevelProgressSection({
                   />
                   <span className="text-sm font-medium whitespace-nowrap">
                     {studentLevels[item]}
-                    {item === level ? (
+                    {current ? (
                       <span className="sr-only">, current level</span>
                     ) : null}
-                    {awarded ? (
+                    {completed ? (
                       <span className="sr-only">, completed</span>
                     ) : null}
                   </span>
-                  {awarded ? (
+                  {completed ? (
                     <IconCircleCheckFilled
                       className="shrink-0"
                       size={16}
@@ -78,9 +82,9 @@ export function LevelProgressSection({
                     />
                   ) : null}
                 </div>
-                {focused ? (
+                {focused && target ? (
                   <div className="min-w-0 grow py-2 pr-2 pl-1">
-                    <LevelBody item={item} counts={counts} />
+                    <LevelBody level={item} target={target} counts={counts} />
                   </div>
                 ) : null}
               </div>
@@ -93,13 +97,22 @@ export function LevelProgressSection({
 }
 
 function LevelBody({
-  item,
+  level,
+  target,
   counts,
 }: {
-  item: ProgramLevel;
+  level: ProgramLevel;
+  target: ProgramLevel;
   counts: LevelCounts | null;
 }) {
-  const bars = counts ? barsForLevel(item, counts) : null;
+  if (!hasCountedTargets(target)) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Complete the reading and implementation list to reach{' '}
+        {studentLevels[target]}.
+      </p>
+    );
+  }
   if (!counts) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -107,23 +120,22 @@ function LevelBody({
       </p>
     );
   }
-  if (!bars) {
-    return (
-      <p className="text-sm whitespace-nowrap text-muted-foreground">
-        Awarded for the reading and implementation list.
-      </p>
-    );
-  }
+  const bars = barsForLevel(target, counts);
+  if (!bars) return null;
   return (
     <div className="grid gap-2 sm:grid-cols-2">
       <div className="rounded-lg bg-background/40 px-3.5 py-2.5">
-        <ProgressMeter label="LeetCode" bar={bars.leetcode} fill={fill[item]} />
+        <ProgressMeter
+          label="LeetCode"
+          bar={bars.leetcode}
+          fill={fill[level]}
+        />
       </div>
       <div className="rounded-lg bg-background/40 px-3.5 py-2.5">
         <ProgressMeter
           label="Mock Interviews"
           bar={bars.mocks}
-          fill={fill[item]}
+          fill={fill[level]}
         />
       </div>
     </div>
