@@ -48,6 +48,10 @@ import {
   recordResponse,
   renderMetrics,
 } from './metrics.js';
+import {
+  canVerifyBackupCodeForSession,
+  shouldRecordMfaConfigured,
+} from './security/access-policy.js';
 import { withBackupCodeCandidate } from './security/backup-code-store.js';
 import { hasValidServiceToken } from './security/internal-auth.js';
 import {
@@ -600,6 +604,24 @@ async function handleBrowserExtension(
         id,
       );
       return true;
+    }
+    if (url.pathname === MFA_STEP_UP_BACKUP_PATH) {
+      const preStepUpSession = await auth.api.getSession({
+        headers: webRequest.headers,
+      });
+      if (
+        !canVerifyBackupCodeForSession(preStepUpSession?.user.twoFactorEnabled)
+      ) {
+        sendHtml(
+          response,
+          400,
+          renderMfaStepUpPage(
+            'Verify your authenticator code to finish enabling two-factor authentication.',
+          ),
+          id,
+        );
+        return true;
+      }
     }
     const endpoint =
       url.pathname === MFA_STEP_UP_TOTP_PATH
@@ -1354,6 +1376,19 @@ async function handleRequest(
     const preMfaSession = isMfaVerificationPath(url.pathname)
       ? await auth.api.getSession({ headers: webRequest.headers })
       : null;
+    if (
+      url.pathname === '/api/auth/two-factor/verify-backup-code' &&
+      !canVerifyBackupCodeForSession(preMfaSession?.user.twoFactorEnabled)
+    ) {
+      sendProblem(
+        response,
+        400,
+        'two_factor_not_enabled',
+        'Verify your authenticator code to finish enabling two-factor authentication.',
+        id,
+      );
+      return;
+    }
     const candidate =
       url.pathname === '/api/auth/two-factor/verify-backup-code' &&
       jsonBody &&
@@ -1425,8 +1460,23 @@ async function handleRequest(
       }
     }
     if (authResponse.ok && isMfaVerificationPath(url.pathname)) {
-      if (preMfaSession?.user.twoFactorEnabled === false) {
-        await accountLifecycle.recordMfaState(preMfaSession.user.id, true);
+      if (
+        url.pathname === '/api/auth/two-factor/verify-totp' &&
+        preMfaSession?.user.twoFactorEnabled === false
+      ) {
+        const persisted = await pool.query<{ two_factor_enabled: boolean }>(
+          'SELECT two_factor_enabled FROM users WHERE id = $1',
+          [preMfaSession.user.id],
+        );
+        if (
+          shouldRecordMfaConfigured({
+            pathname: url.pathname,
+            preMfaTwoFactorEnabled: preMfaSession.user.twoFactorEnabled,
+            persistedTwoFactorEnabled: persisted.rows[0]?.two_factor_enabled,
+          })
+        ) {
+          await accountLifecycle.recordMfaState(preMfaSession.user.id, true);
+        }
       } else {
         await markMfaSession(authResponse);
       }
