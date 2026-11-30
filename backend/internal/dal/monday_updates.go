@@ -427,6 +427,9 @@ func (p *Store) DeleteMondayUpdate(ctx context.Context, seasonID, updateID, stud
 	}
 
 	defer tx.Rollback(context.Background())
+	if err := lockOpenSeason(ctx, tx, seasonID); err != nil {
+		return err
+	}
 	result, err := tx.Exec(ctx, `UPDATE app.monday_updates SET deleted_at=now()
 		WHERE id=$1 AND season_id=$2 AND student_user_id=$3 AND deleted_at IS NULL`, updateID, seasonID, studentUserID)
 	if err != nil {
