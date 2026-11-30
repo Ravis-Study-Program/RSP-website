@@ -21,9 +21,9 @@ services:
       - postgres-data:/var/lib/postgresql
     healthcheck:
       test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
-      interval: 5s
+      interval: 1s
       timeout: 3s
-      retries: 20
+      retries: 60
 
   provision-db:
     image: *postgres-image
@@ -103,6 +103,7 @@ services:
       - ./api:/workspace/api
       - ./db:/workspace/db
       - ./deploy/dev:/workspace/deploy/dev:ro
+      - go-build-cache:/home/rsp/.cache/go-build
     depends_on:
       migrate-app:
         condition: service_completed_successfully
@@ -116,9 +117,9 @@ services:
           /dev/null,
           http://127.0.0.1:8080/api/v2/health/ready,
         ]
-      interval: 5s
+      interval: 1s
       timeout: 3s
-      retries: 20
+      retries: 60
 
   worker:
     build:
@@ -132,6 +133,7 @@ services:
       - ./backend:/workspace/backend
       - ./db:/workspace/db
       - ./deploy/dev:/workspace/deploy/dev:ro
+      - go-build-cache:/home/rsp/.cache/go-build
     depends_on:
       migrate-app:
         condition: service_completed_successfully
@@ -181,9 +183,9 @@ services:
           -e,
           "fetch('http://127.0.0.1:3001/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
         ]
-      interval: 5s
+      interval: 1s
       timeout: 3s
-      retries: 20
+      retries: 60
 
   web:
     build:
@@ -199,9 +201,6 @@ services:
       # Dev-only: lets Impeccable live mode inject its picker script.
       - ./apps/web/index.html:/workspace/apps/web/index.html
       - ./api/openapi.yaml:/workspace/api/openapi.yaml:ro
-    depends_on:
-      auth:
-        condition: service_healthy
 
   caddy:
     image: caddy:2.11.4-alpine
@@ -218,9 +217,9 @@ services:
         condition: service_started
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/health/live]
-      interval: 5s
+      interval: 1s
       timeout: 3s
-      retries: 20
+      retries: 60
 
   mailpit:
     image: axllent/mailpit:v1.30.7
@@ -266,6 +265,7 @@ services:
 
 volumes:
   postgres-data:
+  go-build-cache:
   mailpit-data:
   prometheus-data:
   grafana-data:

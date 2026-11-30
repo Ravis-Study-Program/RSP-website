@@ -23,7 +23,7 @@ compose.yaml    Local development stack
 
 ## Prerequisites
 
-- Docker Desktop or another Compose v2 compatible engine
+- Docker Desktop, Colima, or another Compose v2 compatible engine (at least 4 GiB RAM recommended so Vite dev bundling does not OOM)
 - `just`
 - Go 1.26.11 for native development
 - Node 24.19.0 and pnpm 10.15.0 for native development

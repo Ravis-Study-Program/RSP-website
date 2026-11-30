@@ -1,11 +1,18 @@
+# syntax=docker/dockerfile:1.7
 FROM node:24.19.0-alpine3.24 AS base
 WORKDIR /workspace
-RUN corepack enable && corepack prepare pnpm@10.15.0 --activate
+# Store the prepared pnpm archive in a shared path readable by the non-root
+# node user so development containers do not re-download pnpm on startup.
+ENV COREPACK_HOME=/usr/local/share/corepack
+RUN corepack enable \
+    && corepack prepare pnpm@10.15.0 --activate \
+    && chmod -R a+rX "${COREPACK_HOME}"
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/auth/package.json apps/auth/package.json
 
 FROM base AS dependencies
-RUN pnpm install --frozen-lockfile --filter @rsp/auth...
+RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --filter @rsp/auth...
 
 FROM dependencies AS development
 ENV NODE_ENV=development

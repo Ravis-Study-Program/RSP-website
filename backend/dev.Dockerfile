@@ -20,8 +20,10 @@ RUN apk add --no-cache ca-certificates git tzdata \
 
 WORKDIR /workspace
 COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod go mod download
-COPY --chown=rsp:rsp backend api db deploy/dev ./
+# Keep downloaded modules in the image layer (not an ephemeral cache mount)
+# so air does not re-download dependencies when dev containers start.
+RUN go mod download \
+    && chown -R rsp:rsp /go/pkg/mod /home/rsp/.cache/go-build
 
 USER 10001:10001
 ENV GOCACHE=/home/rsp/.cache/go-build
