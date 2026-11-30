@@ -102,6 +102,9 @@ export function DashboardPage() {
     (item) => item.seasonId === currentSeason?.id,
   )?.lastStudentLevel;
   const studentLevel = isProgramLevel(recordedLevel) ? recordedLevel : null;
+  const showRecentActivity =
+    role !== 'student' ||
+    (!participation.isLoading && studentLevel !== 'beginner');
   const progressCounts =
     role === 'student' && studentLevel && attempts.data && interviews.data
       ? {
@@ -252,113 +255,122 @@ export function DashboardPage() {
           <LevelProgressSection level={studentLevel} counts={progressCounts} />
         ) : null}
 
-        <div
-          className={`grid items-stretch gap-6 ${role === 'coordinator' || role === 'mentor' ? 'lg:grid-cols-2' : ''}`}
-        >
-          {role === 'coordinator' || role === 'mentor' ? (
-            <PageSection
-              titleId="dashboard-focus-title"
-              title={
-                role === 'coordinator'
-                  ? 'Operations Needing Attention'
-                  : 'Your Mentor Team'
-              }
-            >
-              {role === 'coordinator' ? (
-                <Card className="flex-1">
-                  <CardContent>
-                    <ul className={listClass}>
-                      <li className={listRowClass}>
-                        <span className="flex items-center gap-2">
-                          <IconUsers size={18} aria-hidden="true" />{' '}
-                          {unassigned.length
-                            ? `${unassigned.length} ${unassigned.length === 1 ? 'student is' : 'students are'} unassigned`
-                            : 'Every active student is assigned'}
-                        </span>
-                        <Link
-                          to={`/seasons/${currentSeason?.slug}/mentor-teams`}
-                          className={buttonVariants({
-                            variant: 'link',
-                            size: 'sm',
-                          })}
-                        >
-                          Mentor Teams
-                        </Link>
-                      </li>
-                      <li className={listRowClass}>
-                        <span className="flex items-center gap-2">
-                          <IconClipboardCheck size={18} aria-hidden="true" />{' '}
-                          {activeEnrollments.length} active{' '}
-                          {activeEnrollments.length === 1
-                            ? 'enrollment'
-                            : 'enrollments'}
-                        </span>
-                        <Link
-                          to="/admin/enrollments"
-                          className={buttonVariants({
-                            variant: 'link',
-                            size: 'sm',
-                          })}
-                        >
-                          Manage
-                        </Link>
-                      </li>
-                      <li className={listRowClass}>
-                        <span className="flex items-center gap-2">
-                          <IconCalendarEvent size={18} aria-hidden="true" />{' '}
-                          {missingWeekResources
-                            ? `${missingWeekResources} ${missingWeekResources === 1 ? 'week has' : 'weeks have'} no resources page`
-                            : 'All scheduled weeks have a resources page'}
-                        </span>
-                        <Link
-                          to="/admin/weeks"
-                          className={buttonVariants({
-                            variant: 'link',
-                            size: 'sm',
-                          })}
-                        >
-                          Weeks
-                        </Link>
-                      </li>
-                    </ul>
-                  </CardContent>
-                </Card>
-              ) : (
-                <Card className="flex-1">
-                  <CardContent>
-                    {mentees.length ? (
+        {role === 'coordinator' || role === 'mentor' || showRecentActivity ? (
+          <div
+            className={`grid items-stretch gap-6 ${role === 'coordinator' || role === 'mentor' ? 'lg:grid-cols-2' : ''}`}
+          >
+            {role === 'coordinator' || role === 'mentor' ? (
+              <PageSection
+                titleId="dashboard-focus-title"
+                title={
+                  role === 'coordinator'
+                    ? 'Operations Needing Attention'
+                    : 'Your Mentor Team'
+                }
+              >
+                {role === 'coordinator' ? (
+                  <Card className="flex-1">
+                    <CardContent>
                       <ul className={listClass}>
-                        {mentees.slice(0, 3).map((person) => (
-                          <li className={listRowClass} key={person.id}>
-                            <PersonIdentity
-                              person={person}
-                              seasonId={currentSeason?.id}
-                              duplicates={duplicateNames(mentees)}
-                            />
-                            <StatusBadge>
-                              {person.attempts ?? '—'} attempts
-                            </StatusBadge>
-                          </li>
-                        ))}
+                        <li className={listRowClass}>
+                          <span className="flex items-center gap-2">
+                            <IconUsers size={18} aria-hidden="true" />{' '}
+                            {unassigned.length
+                              ? `${unassigned.length} ${unassigned.length === 1 ? 'student is' : 'students are'} unassigned`
+                              : 'Every active student is assigned'}
+                          </span>
+                          <Link
+                            to={`/seasons/${currentSeason?.slug}/mentor-teams`}
+                            className={buttonVariants({
+                              variant: 'link',
+                              size: 'sm',
+                            })}
+                          >
+                            Mentor Teams
+                          </Link>
+                        </li>
+                        <li className={listRowClass}>
+                          <span className="flex items-center gap-2">
+                            <IconClipboardCheck size={18} aria-hidden="true" />{' '}
+                            {activeEnrollments.length} active{' '}
+                            {activeEnrollments.length === 1
+                              ? 'enrollment'
+                              : 'enrollments'}
+                          </span>
+                          <Link
+                            to="/admin/enrollments"
+                            className={buttonVariants({
+                              variant: 'link',
+                              size: 'sm',
+                            })}
+                          >
+                            Manage
+                          </Link>
+                        </li>
+                        <li className={listRowClass}>
+                          <span className="flex items-center gap-2">
+                            <IconCalendarEvent size={18} aria-hidden="true" />{' '}
+                            {missingWeekResources
+                              ? `${missingWeekResources} ${missingWeekResources === 1 ? 'week has' : 'weeks have'} no resources page`
+                              : 'All scheduled weeks have a resources page'}
+                          </span>
+                          <Link
+                            to="/admin/weeks"
+                            className={buttonVariants({
+                              variant: 'link',
+                              size: 'sm',
+                            })}
+                          >
+                            Weeks
+                          </Link>
+                        </li>
                       </ul>
-                    ) : (
-                      <p className="text-muted-foreground">
-                        No active students are assigned to you in this season.
-                      </p>
-                    )}
-                  </CardContent>
-                </Card>
-              )}
-            </PageSection>
-          ) : null}
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <Card className="flex-1">
+                    <CardContent>
+                      {mentees.length ? (
+                        <ul className={listClass}>
+                          {mentees.slice(0, 3).map((person) => (
+                            <li className={listRowClass} key={person.id}>
+                              <PersonIdentity
+                                person={person}
+                                seasonId={currentSeason?.id}
+                                duplicates={duplicateNames(mentees)}
+                              />
+                              <StatusBadge>
+                                {person.attempts ?? '—'} attempts
+                              </StatusBadge>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-muted-foreground">
+                          No active students are assigned to you in this season.
+                        </p>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
+              </PageSection>
+            ) : null}
 
-          <PageSection titleId="activity-title" title="Your Recent Activity">
-            <ActivityChart
-              data={activity}
-              expected={role === 'student' ? studentWeeklyExpected : undefined}
-            />
-          </PageSection>
-        </div>
+            {showRecentActivity ? (
+              <PageSection
+                titleId="activity-title"
+                title="Your Recent Activity"
+              >
+                <ActivityChart
+                  data={activity}
+                  expected={
+                    role === 'student' ? studentWeeklyExpected : undefined
+                  }
+                />
+              </PageSection>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </Page>
   );

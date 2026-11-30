@@ -10,6 +10,7 @@ import {
   useCurrentUser,
   useSeasons,
   useUserAttempts,
+  useUserParticipation,
   useUserProfile,
 } from '@/api/queries';
 import { ProfilePage } from '@/pages/ProfilePage';
@@ -58,7 +59,7 @@ vi.mock('@/api/queries', () => ({
           endAt: '2026-12-31',
           role: 'student',
           state: 'active',
-          lastStudentLevel: 'beginner',
+          lastStudentLevel: 'novice',
           periods: [],
         },
       ],
@@ -370,5 +371,55 @@ describe('basic profiles', () => {
     await user.click(screen.getByRole('button', { name: /edit profile/i }));
     expect(screen.getByLabelText('Name')).toHaveValue('Member One');
     expect(screen.queryByLabelText('Username')).not.toBeInTheDocument();
+  });
+});
+
+describe('student recent activity charts', () => {
+  it('hides the Recent Activity charts for Beginner students', () => {
+    vi.mocked(useUserParticipation).mockReturnValueOnce({
+      data: {
+        items: [
+          {
+            id: 'enrollment-1',
+            seasonId: 'season-1',
+            seasonName: 'Season One',
+            startAt: '2026-01-01',
+            endAt: '2026-12-31',
+            role: 'student',
+            state: 'active',
+            lastStudentLevel: 'beginner',
+            periods: [],
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useUserParticipation>);
+
+    vi.mocked(useUserAttempts).mockClear();
+
+    renderOwnProfile(currentUser);
+
+    expect(
+      screen.queryByRole('region', { name: 'Recent Activity' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'LeetCode per week' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Mock Interviews per week' }),
+    ).not.toBeInTheDocument();
+    expect(useUserAttempts).toHaveBeenCalledWith('user-1', false);
+  });
+
+  it('shows the Recent Activity charts with weekly expected targets once past Beginner', () => {
+    renderOwnProfile(currentUser);
+
+    expect(
+      screen.getByRole('region', { name: 'LeetCode per week' }),
+    ).toHaveTextContent('10 expected');
+    expect(
+      screen.getByRole('region', { name: 'Mock Interviews per week' }),
+    ).toHaveTextContent('2 expected');
   });
 });
