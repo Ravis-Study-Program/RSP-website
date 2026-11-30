@@ -177,17 +177,25 @@ func (p *Store) IsMentorAssigned(ctx context.Context, seasonID, mentorUserID, st
 	return assigned, err
 }
 
-// IsMentorForWeek reports whether the mentor mentored the student during the
-// week starting on startDate: a current mentorship, or one that ended when
-// the student was kicked during or after that week.
+// IsMentorForWeek reports whether an active mentor in an open season may mark
+// the student's week starting on startDate: a current mentorship, or one that
+// ended because the student was kicked during or after that week.
 func (p *Store) IsMentorForWeek(ctx context.Context, seasonID, mentorUserID, studentUserID, startDate string) (bool, error) {
 	var assigned bool
 	err := p.conn().QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM app.mentorships m
+		JOIN app.seasons s ON s.id=m.season_id AND s.deleted_at IS NULL
 		JOIN app.enrollments mentor ON mentor.id=m.mentor_enrollment_id
 		JOIN app.enrollments student ON student.id=m.student_enrollment_id
-		WHERE m.season_id=$1 AND mentor.user_id=$2 AND student.user_id=$3 AND m.deleted_at IS NULL
-		  AND (m.ended_at IS NULL OR (student.state='kicked'
-		    AND (m.ended_at AT TIME ZONE 'Australia/Adelaide')::date >= $4::date)))`,
+		WHERE m.season_id=$1 AND s.status='open'
+		  AND mentor.user_id=$2 AND mentor.state='active' AND mentor.deleted_at IS NULL
+		  AND student.user_id=$3 AND student.deleted_at IS NULL
+		  AND m.deleted_at IS NULL
+		  AND (
+		    (m.ended_at IS NULL AND student.state='active')
+		    OR (student.state='kicked' AND m.ended_at IS NOT NULL
+		      AND m.ended_at=student.state_changed_at
+		      AND (m.ended_at AT TIME ZONE 'Australia/Adelaide')::date >= $4::date)
+		  ))`,
 		seasonID, mentorUserID, studentUserID, startDate).Scan(&assigned)
 	return assigned, err
 }

@@ -32,9 +32,12 @@ const mondayUpdateFilters = `u.season_id=@seasonID AND u.deleted_at IS NULL
     AND ` + mentoredDuringWeek + `))`
 
 // mentoredDuringWeek holds when mentorship m covers the week starting at
-// u.start_date: it is current, or the student was kicked during or after that
-// week. A student moved to another mentor leaves the old mentor's list.
-const mentoredDuringWeek = `(m.ended_at IS NULL OR (student.state='kicked'
+// u.start_date: it is current, or ended because the student was kicked during
+// or after that week. Withdrawn mentors and mentors reassigned away prior to a
+// kick do not retain access.
+const mentoredDuringWeek = `mentor.state IN ('active','completed') AND mentor.deleted_at IS NULL
+ AND (m.ended_at IS NULL OR (student.state='kicked'
+    AND m.ended_at=student.state_changed_at
     AND (m.ended_at AT TIME ZONE 'Australia/Adelaide')::date >= u.start_date))`
 
 // An update's activity is derived from the update's own dates, never from the
@@ -451,6 +454,13 @@ func (p *Store) UpsertMondayUpdateMark(ctx context.Context, v program.MondayUpda
 	}
 
 	defer tx.Rollback(context.Background())
+	var seasonID string
+	if err := tx.QueryRow(ctx, `SELECT season_id FROM app.monday_updates WHERE id=$1 AND deleted_at IS NULL`, v.UpdateID).Scan(&seasonID); err != nil {
+		return v, noRows(err)
+	}
+	if err := lockOpenSeason(ctx, tx, seasonID); err != nil {
+		return v, err
+	}
 	var markID string
 	if err := tx.QueryRow(ctx, `INSERT INTO app.monday_update_marks(id,update_id,mentor_user_id,mark,comment_html)
 		VALUES($1,$2,$3,NULLIF($4,'')::app.monday_update_mark,NULLIF($5,''))
