@@ -76,6 +76,13 @@ Removing a student records kicked; removing a mentor or coordinator records
 withdrawn. Removal ends current assignments and participation without erasing
 history. Former members can continue recording their own practice and mocks.
 
+In an open season, a season administrator (active Coordinator, Director or
+System Admin) with recent MFA can reinstate a kicked or withdrawn member with a
+recorded reason. Reinstatement reactivates the enrollment and opens a new
+participation period while keeping earlier removal events intact. Coordinator
+access waits for MFA setup if not yet configured. Previous mentor assignments
+remain ended so they can be reassigned deliberately.
+
 Only Directors and System Admins can delete a season, with recent MFA. Deletion
 requires no enrollment history, no linked activity, and no pending unexpired
 invitations. Removed enrollments and deleted activity still count as history.

@@ -294,3 +294,76 @@ func (p *Store) RemoveEnrollment(ctx context.Context, input RemoveEnrollmentInpu
 	}
 	return v, nil
 }
+
+type ReinstateEnrollmentInput struct {
+	SeasonID     string
+	EnrollmentID string
+	Reason       string
+	ActorID      string
+	ChangedAt    time.Time
+}
+
+// ReinstateEnrollment reactivates a kicked or withdrawn enrollment in an open
+// season while preserving earlier removal events and opening a new
+// participation period via the enrollment participation trigger.
+func (p *Store) ReinstateEnrollment(ctx context.Context, input ReinstateEnrollmentInput) (program.EnrollmentRecord, error) {
+	tx, err := p.conn().Begin(ctx)
+	if err != nil {
+		return program.EnrollmentRecord{}, err
+	}
+
+	defer tx.Rollback(context.Background())
+	if err = lockOpenSeason(ctx, tx, input.SeasonID); err != nil {
+		return program.EnrollmentRecord{}, err
+	}
+	v, err := scanEnrollment(tx.QueryRow(ctx, `SELECT `+enrollmentColumns+` FROM app.enrollments e JOIN app.seasons s ON s.id=e.season_id WHERE e.id=$1 AND e.season_id=$2 AND (e.deleted_at IS NULL OR e.state IN ('kicked','withdrawn')) FOR UPDATE OF e`, input.EnrollmentID, input.SeasonID))
+	if err != nil {
+		return v, err
+	}
+	if v.State != "kicked" && v.State != "withdrawn" {
+		return v, ErrConflict
+	}
+	var accountActive bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM app.users u WHERE u.id=$1 AND u.account_state='active' AND u.deleted_at IS NULL)`, v.UserID).Scan(&accountActive); err != nil {
+		return v, err
+	}
+	if !accountActive {
+		return v, ErrConflict
+	}
+	previousState := v.State
+	changedAt := input.ChangedAt.UTC()
+	// The coordinator MFA trigger upgrades pending_mfa to active when the
+	// user already has TOTP configured.
+	if err := tx.QueryRow(ctx, `UPDATE app.enrollments
+		SET state='active',
+			deleted_at=NULL,
+			state_changed_at=$3::timestamptz,
+			assignment_state=CASE WHEN role='coordinator' THEN 'pending_mfa'::app.assignment_state ELSE 'active'::app.assignment_state END,
+			activated_at=CASE WHEN role='coordinator' THEN NULL ELSE $3::timestamptz END,
+			completed_by_close_id=NULL,
+			close_assignment_state=NULL,
+			close_activated_at=NULL
+		WHERE id=$1 AND season_id=$2 AND state IN ('kicked','withdrawn')
+		RETURNING assignment_state::text`, input.EnrollmentID, input.SeasonID, changedAt).Scan(&v.AssignmentState); err != nil {
+		return v, mapDatabaseError(err)
+	}
+
+	v.State = "active"
+	v.RemovalReason = nil
+	trimmed := strings.TrimSpace(input.Reason)
+	if err := appendAuditTx(ctx, tx, audit.Event{
+		ID:          id.New(),
+		ActorID:     &input.ActorID,
+		Action:      "enrollment.reinstated",
+		SubjectType: "enrollment",
+		SubjectID:   v.ID,
+		Data:        map[string]any{"reason": trimmed, "previousState": previousState, "seasonId": v.SeasonID},
+		OccurredAt:  changedAt,
+	}); err != nil {
+		return v, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return v, err
+	}
+	return v, nil
+}

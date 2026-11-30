@@ -47,6 +47,7 @@ export function EnrollmentCorrectionForm({
   const client = useQueryClient();
   const [seasonId, setSeasonId] = useState(enrollment.seasonId);
   const [role, setRole] = useState<Enrollment['role']>(enrollment.role);
+  const active = enrollment.state === 'active';
   // A student's mentor, from the season's current mentorships.
   const student = enrollment.role === 'student';
   const mentorships = useSeasonMentorships(
@@ -231,6 +232,7 @@ export function EnrollmentCorrectionForm({
             onValueChange={(value) =>
               setRole((value ?? role) as Enrollment['role'])
             }
+            disabled={!active}
           >
             <SelectTrigger id="enrollment-correction-role" className="w-full">
               <SelectValue />
@@ -257,7 +259,10 @@ export function EnrollmentCorrectionForm({
               onValueChange={(value) => setMentorId(value ?? noMentor)}
               // A season or person change clears mentors; save that first.
               disabled={
-                placementChanged || roleChanged || mentorships.isLoading
+                !active ||
+                placementChanged ||
+                roleChanged ||
+                mentorships.isLoading
               }
             >
               <SelectTrigger

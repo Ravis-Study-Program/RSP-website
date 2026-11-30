@@ -27,6 +27,7 @@ use protected product features.
 | Delete an empty season                  |     No      |       No        |       No        |       Yes        |       Yes        |
 | Invite members or correct enrollments   |     No      |       No        | Own open season | Any open season  | Any open season  |
 | Remove a mentor or coordinator          |     No      |       No        | Own open season | Any open season  | Any open season  |
+| Reinstate a removed member              |     No      |       No        | Own open season | Any open season  | Any open season  |
 | Edit profile/contact details            | Own profile |   Own profile   |   Own profile   |   Own profile    |   Any account    |
 | Request a verified account email change |     No      |       No        |       No        |        No        |       Yes        |
 | Grant global roles                      |     No      |       No        |       No        |        No        |       Yes        |

@@ -823,6 +823,7 @@ export function UserAdministrationDialog({
   before,
   onSaved,
   onRemoveFromSeason,
+  onReinstateToSeason,
 }: {
   person: Person;
   currentUserId?: string;
@@ -835,6 +836,8 @@ export function UserAdministrationDialog({
   onSaved?: () => void;
   /** Offers "Remove From Season" and starts it when chosen. */
   onRemoveFromSeason?: () => void;
+  /** Offers "Reinstate to Season" and starts it when chosen. */
+  onReinstateToSeason?: () => void;
   /** When given, the dialog is opened from outside and shows no trigger. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -1099,6 +1102,15 @@ export function UserAdministrationDialog({
                     onClick={onRemoveFromSeason}
                   >
                     Remove From Season
+                  </Button>
+                ) : null}
+                {onReinstateToSeason ? (
+                  <Button
+                    variant="outline"
+                    type="button"
+                    onClick={onReinstateToSeason}
+                  >
+                    Reinstate to Season
                   </Button>
                 ) : null}
                 <Button

@@ -270,3 +270,10 @@ func (a Actor) CanPromoteOrRemoveStudent(seasonID string, assignedMentee, target
 	}
 	return e.Role == Coordinator || (e.Role == Mentor && assignedMentee)
 }
+
+func (a Actor) CanReinstateMember(seasonID string, targetState EnrollmentState) bool {
+	if (targetState != Kicked && targetState != Withdrawn) || !a.authenticated() {
+		return false
+	}
+	return a.IsSeasonAdmin(seasonID)
+}

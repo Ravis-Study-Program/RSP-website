@@ -435,6 +435,53 @@ func (a *API) removeSeasonMember(w http.ResponseWriter, r *http.Request) {
 	writeJSONResponse(w, http.StatusOK, updated)
 }
 
+type reinstateSeasonMemberRequest struct {
+	Reason string `json:"reason"`
+}
+
+func (a *API) reinstateSeasonMember(w http.ResponseWriter, r *http.Request) {
+	actor := actorFrom(r.Context())
+	seasonID, memberID := r.PathValue("id"), r.PathValue("memberId")
+	if !actor.IsSeasonAdmin(seasonID) {
+		writeErrorResponse(w, http.StatusForbidden, "Season administrator access is required.")
+		return
+	}
+	if !actor.HasRecentMFA(time.Now()) {
+		writeErrorResponse(w, http.StatusForbidden, "Recent MFA is required for this administrative action.")
+		return
+	}
+	var request reinstateSeasonMemberRequest
+	if err := decodeJSON(r.Body, &request); err != nil {
+		writeErrorResponse(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if strings.TrimSpace(request.Reason) == "" || len(request.Reason) > 500 {
+		writeErrorResponse(w, http.StatusBadRequest, "reinstatement reason is required")
+		return
+	}
+	season, err := a.db.GetSeason(r.Context(), seasonID)
+	if err != nil {
+		a.writeStoreErrorResponse(w, err)
+		return
+	}
+	if season.Status != "open" {
+		writeErrorResponse(w, http.StatusConflict, "Season members cannot be changed until the season is reopened.")
+		return
+	}
+	updated, err := a.db.ReinstateEnrollment(r.Context(), dal.ReinstateEnrollmentInput{
+		SeasonID:     seasonID,
+		EnrollmentID: memberID,
+		Reason:       request.Reason,
+		ActorID:      actor.UserID,
+		ChangedAt:    time.Now().UTC(),
+	})
+	if err != nil {
+		a.writeStoreErrorResponse(w, err)
+		return
+	}
+	writeJSONResponse(w, http.StatusOK, updated)
+}
+
 func canGrantCoordinator(actor authz.Actor, seasonID string) bool {
 	if actor.IsDirectorOrSystemAdmin() {
 		return true

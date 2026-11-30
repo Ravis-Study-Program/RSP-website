@@ -188,3 +188,47 @@ func TestCanManageMockInterviews(t *testing.T) {
 		t.Error("a director manages every mock interview")
 	}
 }
+
+func TestCanReinstateMember(t *testing.T) {
+	enrolled := func(season string, role SeasonRole, state EnrollmentState) Actor {
+		a := activeActor("u")
+		a.Enrollments = []Enrollment{{SeasonID: season, Role: role, State: state}}
+		return a
+	}
+	director := activeActor("director")
+	director.GlobalRoles[Director] = true
+	sysAdmin := activeActor("admin")
+	sysAdmin.GlobalRoles[SystemAdmin] = true
+
+	for _, tc := range []struct {
+		name   string
+		actor  Actor
+		target EnrollmentState
+		want   bool
+	}{
+		{"anonymous", Actor{}, Kicked, false},
+		{"unverified", Actor{UserID: "u", AccountState: AccountActive, GlobalRoles: map[GlobalRole]bool{Director: true}}, Kicked, false},
+		{"nonmember", activeActor("u"), Kicked, false},
+		{"student", enrolled("s", Student, Active), Kicked, false},
+		{"mentor", enrolled("s", Mentor, Active), Kicked, false},
+		{"graduate", enrolled("s", Student, Completed), Kicked, false},
+		{"kicked member", enrolled("s", Student, Kicked), Kicked, false},
+		{"suspended admin", Actor{UserID: "u", EmailVerified: true, AccountState: Suspended, GlobalRoles: map[GlobalRole]bool{SystemAdmin: true}}, Kicked, false},
+		{"deleted admin", Actor{UserID: "u", EmailVerified: true, AccountState: Deleted, GlobalRoles: map[GlobalRole]bool{SystemAdmin: true}}, Kicked, false},
+		{"coordinator of another season", enrolled("other", Coordinator, Active), Kicked, false},
+		{"completed coordinator", enrolled("s", Coordinator, Completed), Kicked, false},
+		{"active coordinator reinstates kicked student", enrolled("s", Coordinator, Active), Kicked, true},
+		{"active coordinator reinstates withdrawn staff", enrolled("s", Coordinator, Active), Withdrawn, true},
+		{"director reinstates kicked student", director, Kicked, true},
+		{"director reinstates withdrawn staff", director, Withdrawn, true},
+		{"system admin reinstates kicked student", sysAdmin, Kicked, true},
+		{"cannot reinstate active member", sysAdmin, Active, false},
+		{"cannot reinstate completed member", sysAdmin, Completed, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.actor.CanReinstateMember("s", tc.target); got != tc.want {
+				t.Errorf("CanReinstateMember(s, %s) = %v, want %v", tc.target, got, tc.want)
+			}
+		})
+	}
+}
