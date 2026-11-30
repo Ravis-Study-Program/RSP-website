@@ -67,10 +67,11 @@ describe('Announcements', () => {
       await screen.findByRole('heading', { name: 'Announcements' }),
     ).toBeVisible();
 
-    // Student is targeted by the pinned Kickoff Quiz and the All Members notice (2).
+    // Student is targeted by the pinned Kickoff Quiz, the All Members button notice,
+    // and the All Members FYI-only notice (3).
     // Mentor and Graduate posts are visible in the list, without an Action Needed badge.
     const badge = await screen.findByTestId('announcements-unread-badge');
-    expect(badge).toHaveTextContent('2');
+    expect(badge).toHaveTextContent('3');
     expect(screen.getByText('Mentor Marking Cadence for Week 1')).toBeVisible();
     expect(
       screen.queryByTestId(
@@ -119,6 +120,23 @@ describe('Announcements', () => {
     );
 
     expect(await screen.findByText(/Acknowledged on /)).toBeVisible();
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('announcements-unread-badge'),
+      ).toHaveTextContent('2'),
+    );
+
+    // Opening the FYI-only (ackMode = none) announcement shows no ack form and
+    // automatically marks it read, dropping the unread badge from 2 to 1.
+    await userEvent.click(
+      screen.getByRole('link', {
+        name: /Past Seminar Slides & Study Room Index Updated/,
+      }),
+    );
+    expect(await screen.findByText(/This is an FYI-only update/)).toBeVisible();
+    expect(
+      screen.queryByRole('region', { name: 'Acknowledgement Required' }),
+    ).not.toBeInTheDocument();
     await waitFor(() =>
       expect(
         screen.getByTestId('announcements-unread-badge'),

@@ -246,6 +246,53 @@ function buildInitialRecords(): DemoAnnouncementRecord[] {
         ],
       ]),
     },
+    {
+      id: '00000000-0000-7000-8000-00000000a005',
+      title: 'Past Seminar Slides & Study Room Index Updated',
+      bodyHtml:
+        '<p>We have refreshed the shared index of past seminar decks, whiteboard walkthroughs, and Discord study room links for the current cohort.</p>' +
+        '<p>This is an FYI-only update — no acknowledgement is required.</p>',
+      author: {
+        id: 'usr_01j_rsp_director',
+        name: 'Avery Example',
+        slug: 'avery-example',
+        avatarUrl: null,
+      },
+      pinned: false,
+      ackMode: 'none',
+      ackConfig: {},
+      ackVersion: 1,
+      targets: [{ kind: 'all' }],
+      createdAt: '2026-11-18T02:00:00Z',
+      updatedAt: '2026-11-18T02:00:00Z',
+      editedAt: null,
+      recipients: new Map([
+        [
+          'usr_01j_rsp_student',
+          {
+            userId: 'usr_01j_rsp_student',
+            name: 'Jordan Student',
+            slug: 'jordan-student',
+            avatarUrl: null,
+            readAt: '2026-11-18T05:00:00Z',
+            acknowledgedAt: null,
+            failedAttempts: 0,
+          },
+        ],
+        [
+          'usr_01j_rsp_student_2',
+          {
+            userId: 'usr_01j_rsp_student_2',
+            name: 'Riley Chen',
+            slug: 'riley-chen',
+            avatarUrl: null,
+            readAt: null,
+            acknowledgedAt: null,
+            failedAttempts: 0,
+          },
+        ],
+      ]),
+    },
   ];
   return initial;
 }

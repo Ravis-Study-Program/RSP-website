@@ -12,23 +12,16 @@ import (
 	"github.com/Ravis-Study-Program/RSP-website/backend/internal/announcements"
 )
 
-// seedAnnouncements inserts deterministic development announcements if none
-// exist yet so local fixtures showcase every acknowledgement mode and delivery
-// report state immediately.
+// seedAnnouncements inserts deterministic development announcements if they do
+// not already exist so local fixtures showcase every acknowledgement mode
+// (quiz, keyword, reaction, button, and FYI-only/none) with realistic delivery
+// report progress.
 func (s *Store) seedAnnouncements(ctx context.Context, now time.Time) error {
 	tx, err := s.conn().Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(context.Background())
-
-	var existing int64
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM app.announcements WHERE deleted_at IS NULL`).Scan(&existing); err != nil {
-		return err
-	}
-	if existing > 0 {
-		return nil
-	}
 
 	var seasonID string
 	if err := tx.QueryRow(ctx, `SELECT id FROM app.seasons WHERE slug = 'dev-season' AND deleted_at IS NULL`).Scan(&seasonID); err != nil {
@@ -97,7 +90,7 @@ LIMIT 1`).Scan(&authorID)
 				},
 			},
 			targets:  []announcements.TargetInput{{Kind: announcements.TargetSeasonStudents, SeasonID: &seasonID}},
-			age:      36 * time.Hour,
+			age:      48 * time.Hour,
 			markSome: true,
 		},
 		{
@@ -109,19 +102,19 @@ LIMIT 1`).Scan(&authorID)
 			ackMode:   announcements.AckKeyword,
 			ackConfig: announcements.AckConfig{Keyword: "mergesort"},
 			targets:   []announcements.TargetInput{{Kind: announcements.TargetCurrentMentors}},
-			age:       20 * time.Hour,
+			age:       32 * time.Hour,
 			markSome:  true,
 		},
 		{
-			title: "Graduate Referral Opt-In Now Open",
-			bodyHTML: `<p>Graduates working at tech companies can now opt in on the Jobs page to review referral requests from current RSP students and alumni.</p>` +
-				`<p>Select the <strong>Rocket</strong> icon below to confirm you saw this update.</p>`,
+			title: "Sunday Seminar Feedback & Recording Link",
+			bodyHTML: `<p>Thanks everyone for joining this week’s seminar! Slides and walkthrough notes are posted under the Season resources tab.</p>` +
+				`<p>Select the <strong>Rocket</strong> icon below to confirm you saw where to find the recording.</p>`,
 			pinned:    false,
 			ackMode:   announcements.AckReaction,
 			ackConfig: announcements.AckConfig{Reaction: "rocket"},
-			targets:   []announcements.TargetInput{{Kind: announcements.TargetGraduates}},
-			age:       12 * time.Hour,
-			markSome:  false,
+			targets:   []announcements.TargetInput{{Kind: announcements.TargetSeasonMembers, SeasonID: &seasonID}},
+			age:       20 * time.Hour,
+			markSome:  true,
 		},
 		{
 			title: "Scheduled LeetCode Catalogue Sync",
@@ -131,6 +124,17 @@ LIMIT 1`).Scan(&authorID)
 			ackMode:   announcements.AckButton,
 			ackConfig: announcements.AckConfig{},
 			targets:   []announcements.TargetInput{{Kind: announcements.TargetAll}},
+			age:       10 * time.Hour,
+			markSome:  true,
+		},
+		{
+			title: "Past Seminar Slides & Study Room Index Updated",
+			bodyHTML: `<p>We have refreshed the shared index of past seminar decks, whiteboard walkthroughs, and Discord study room links for the current cohort.</p>` +
+				`<p>This is an FYI-only update — no acknowledgement is required.</p>`,
+			pinned:    false,
+			ackMode:   announcements.AckNone,
+			ackConfig: announcements.AckConfig{},
+			targets:   []announcements.TargetInput{{Kind: announcements.TargetAll}},
 			age:       4 * time.Hour,
 			markSome:  true,
 		},
@@ -138,6 +142,13 @@ LIMIT 1`).Scan(&authorID)
 
 	utcNow := now.UTC()
 	for _, spec := range specs {
+		var alreadySeeded bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM app.announcements WHERE title = $1 AND deleted_at IS NULL)`, spec.title).Scan(&alreadySeeded); err != nil {
+			return fmt.Errorf("check seeded announcement %q: %w", spec.title, err)
+		}
+		if alreadySeeded {
+			continue
+		}
 		createdAt := utcNow.Add(-spec.age)
 		ackJSON, err := json.Marshal(spec.ackConfig)
 		if err != nil {
@@ -164,7 +175,25 @@ RETURNING id`,
 		if spec.markSome {
 			readAt := createdAt.Add(2 * time.Hour)
 			ackAt := readAt.Add(3 * time.Minute)
-			if _, err := tx.Exec(ctx, `
+			switch spec.ackMode {
+			case announcements.AckNone:
+				if _, err := tx.Exec(ctx, `
+WITH ranked AS (
+  SELECT r.user_id, row_number() OVER (ORDER BY r.user_id) AS rn
+  FROM app.announcement_recipients r
+  JOIN app.user_contacts uc ON uc.user_id = r.user_id
+  WHERE r.announcement_id = $1
+    AND COALESCE(uc.email, '') NOT LIKE 'fake.%@rsp.local'
+)
+UPDATE app.announcement_recipients r
+SET read_at = CASE WHEN ranked.rn % 3 IN (1, 2) THEN $2::timestamptz ELSE NULL END
+FROM ranked
+WHERE r.announcement_id = $1 AND r.user_id = ranked.user_id`, announcementID, readAt); err != nil {
+					return fmt.Errorf("seed announcement read progress %q: %w", spec.title, err)
+				}
+			default:
+				hasRetries := spec.ackMode != announcements.AckButton
+				if _, err := tx.Exec(ctx, `
 WITH ranked AS (
   SELECT r.user_id, row_number() OVER (ORDER BY r.user_id) AS rn
   FROM app.announcement_recipients r
@@ -176,10 +205,16 @@ UPDATE app.announcement_recipients r
 SET read_at = CASE WHEN ranked.rn % 3 IN (1, 2) THEN $2::timestamptz ELSE NULL END,
     acknowledged_at = CASE WHEN ranked.rn % 3 = 1 THEN $3::timestamptz ELSE NULL END,
     acknowledged_version = CASE WHEN ranked.rn % 3 = 1 THEN 1 ELSE NULL END,
-    failed_attempts = CASE WHEN ranked.rn % 3 = 1 THEN 1 WHEN ranked.rn % 3 = 2 THEN 2 ELSE 0 END
+    failed_attempts = CASE
+      WHEN NOT $4::boolean THEN 0
+      WHEN ranked.rn % 3 = 1 THEN 1
+      WHEN ranked.rn % 3 = 2 THEN 2
+      ELSE 0
+    END
 FROM ranked
-WHERE r.announcement_id = $1 AND r.user_id = ranked.user_id`, announcementID, readAt, ackAt); err != nil {
-				return fmt.Errorf("seed announcement progress %q: %w", spec.title, err)
+WHERE r.announcement_id = $1 AND r.user_id = ranked.user_id`, announcementID, readAt, ackAt, hasRetries); err != nil {
+					return fmt.Errorf("seed announcement progress %q: %w", spec.title, err)
+				}
 			}
 		}
 	}
