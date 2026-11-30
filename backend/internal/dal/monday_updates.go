@@ -167,16 +167,22 @@ func (p *Store) GetMondayUpdate(ctx context.Context, seasonID, updateID string) 
 }
 
 func (p *Store) GetMondayUpdateDetail(ctx context.Context, seasonID, updateID string) (program.MondayUpdateRecord, error) {
+	return p.getMondayUpdateDetail(ctx, seasonID, updateID, true)
+}
+
+func (p *Store) getMondayUpdateDetail(ctx context.Context, seasonID, updateID string, includeMarks bool) (program.MondayUpdateRecord, error) {
 	record, err := p.GetMondayUpdate(ctx, seasonID, updateID)
 	if err != nil {
 		return record, err
 	}
-	marks, err := p.loadMondayUpdateMarks(ctx, []string{record.ID})
-	if err != nil {
-		return record, err
-	}
-	if records := marks[record.ID]; records != nil {
-		record.Marks = records
+	if includeMarks {
+		marks, err := p.loadMondayUpdateMarks(ctx, []string{record.ID})
+		if err != nil {
+			return record, err
+		}
+		if records := marks[record.ID]; records != nil {
+			record.Marks = records
+		}
 	}
 	items := []program.MondayUpdateRecord{record}
 	if err := p.loadMondayUpdateActivity(ctx, items); err != nil {
@@ -379,7 +385,8 @@ func (p *Store) CreateMondayUpdate(ctx context.Context, v program.MondayUpdateRe
 	if err := tx.Commit(ctx); err != nil {
 		return v, err
 	}
-	return p.GetMondayUpdateDetail(ctx, v.SeasonID, v.ID)
+	// Students own update creation and must never see carried-over mentor marks.
+	return p.getMondayUpdateDetail(ctx, v.SeasonID, v.ID, false)
 }
 
 // UpdateMondayUpdate rewrites the content and hours of a student's own update
@@ -409,7 +416,8 @@ func (p *Store) UpdateMondayUpdate(ctx context.Context, seasonID, updateID, stud
 	if err := tx.Commit(ctx); err != nil {
 		return program.MondayUpdateRecord{}, err
 	}
-	return p.GetMondayUpdateDetail(ctx, seasonID, updateID)
+	// Students own update edits and must never see private mentor marks.
+	return p.getMondayUpdateDetail(ctx, seasonID, updateID, false)
 }
 
 func (p *Store) DeleteMondayUpdate(ctx context.Context, seasonID, updateID, studentUserID, actorID string) error {

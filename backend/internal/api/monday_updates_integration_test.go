@@ -816,12 +816,23 @@ func TestMondayMarkCarriesOverAndClears(t *testing.T) {
 		t.Fatalf("week mark status=%d body=%s", response.Code, response.Body)
 	}
 	created := createMondayUpdateRange(t, fixture, "cohort", mondayTestDate(-6), mondayTestDate(0), "<p>Done</p>")
+	if created.Marks == nil || len(created.Marks) != 0 {
+		t.Fatalf("create response leaked mentor marks: %+v", created.Marks)
+	}
 	if mark := markOf(); mark == nil || *mark != "at_risk" {
 		t.Fatalf("mark after posting=%v", mark)
 	}
-	// Editing the update keeps the mark too.
-	if response := testRequest(t, fixture.handler, http.MethodPatch, mondayUpdatesPath()+"/"+created.ID, "cohort", `{"contentHtml":"<p>More</p>","hours":20}`); response.Code != http.StatusOK {
-		t.Fatalf("edit status=%d body=%s", response.Code, response.Body)
+	// Editing the update keeps the mark too, without exposing it to the student.
+	editResponse := testRequest(t, fixture.handler, http.MethodPatch, mondayUpdatesPath()+"/"+created.ID, "cohort", `{"contentHtml":"<p>More</p>","hours":20}`)
+	if editResponse.Code != http.StatusOK {
+		t.Fatalf("edit status=%d body=%s", editResponse.Code, editResponse.Body)
+	}
+	var edited program.MondayUpdateRecord
+	if err := json.Unmarshal(editResponse.Body.Bytes(), &edited); err != nil {
+		t.Fatal(err)
+	}
+	if edited.Marks == nil || len(edited.Marks) != 0 {
+		t.Fatalf("edit response leaked mentor marks: %+v", edited.Marks)
 	}
 	if mark := markOf(); mark == nil || *mark != "at_risk" {
 		t.Fatalf("mark after editing=%v", mark)
