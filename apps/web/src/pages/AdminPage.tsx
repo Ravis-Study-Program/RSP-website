@@ -1691,8 +1691,8 @@ export function EnrollmentDialog({
     role !== (enrollment?.role ?? 'student') ||
     studentLevel !== (enrollment?.studentLevel ?? 'not_applicable');
   const studentLevelItems = [
-    { label: 'Novice', value: 'novice' },
     { label: 'Beginner', value: 'beginner' },
+    { label: 'Novice', value: 'novice' },
     { label: 'Intermediate', value: 'intermediate' },
     { label: 'Advanced', value: 'advanced' },
     { label: 'Not applicable', value: 'not_applicable' },

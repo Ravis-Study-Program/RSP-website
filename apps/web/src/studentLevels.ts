@@ -2,8 +2,8 @@ import type { BadgeTone } from '@/badgeTones';
 import type { CurrentUser, Person, Season } from '@/types';
 
 export const studentLevels = {
-  novice: 'Novice',
   beginner: 'Beginner',
+  novice: 'Novice',
   intermediate: 'Intermediate',
   advanced: 'Advanced',
 } as const;

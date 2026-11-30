@@ -22,8 +22,8 @@ test("coordinators edit a student's details from People", async ({
   await expectSelected(dialog, 'Student Level', 'Beginner');
   await dialog.getByRole('combobox', { name: 'Student Level' }).click();
   await expect(page.getByRole('option')).toHaveText([
-    'Novice',
     'Beginner',
+    'Novice',
     'Intermediate',
     'Advanced',
   ]);
