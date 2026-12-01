@@ -136,11 +136,13 @@ func TestMondayMarkRejectsWithdrawnReassignedAndClosedSeasonMentors(t *testing.T
 			t.Fatalf("open mark status=%d body=%s", res.Code, res.Body)
 		}
 
-		// Close the season and mark enrollments completed.
-		if _, err := fixture.pool.Exec(context.Background(), `UPDATE app.seasons SET status='closed',closed_at=now() WHERE id=$1`, seasonID); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := fixture.pool.Exec(context.Background(), `UPDATE app.enrollments SET state='completed' WHERE season_id=$1 AND state='active'`, seasonID); err != nil {
+		// Close the season so enrollments transition to completed.
+		if _, err := fixture.db.CloseSeason(context.Background(), dal.CloseSeasonInput{
+			SeasonID:  seasonID,
+			ActorID:   mondayCoordinatorID,
+			Reason:    "Season ended.",
+			ChangedAt: time.Now(),
+		}); err != nil {
 			t.Fatal(err)
 		}
 
