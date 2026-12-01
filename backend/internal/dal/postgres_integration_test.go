@@ -265,13 +265,24 @@ func TestPostgres18MigrationsAndDAL(t *testing.T) {
 		t.Fatalf("stale lifecycle event applied: actor=%#v err=%v", actor, err)
 	}
 
+	// Anchor the season on whole Australia/Adelaide calendar days spanning today
+	// so migration 00039_program_dates_adelaide never shifts start_at past
+	// legacyDate when CI runs within 3 hours of Adelaide midnight.
+	adelaide, err := time.LoadLocation("Australia/Adelaide")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nowAdelaide := time.Now().In(adelaide)
+	seasonStart := time.Date(nowAdelaide.Year(), nowAdelaide.Month(), nowAdelaide.Day()-1, 0, 0, 0, 0, adelaide).UTC()
+	seasonEnd := time.Date(nowAdelaide.Year(), nowAdelaide.Month(), nowAdelaide.Day()+2, 0, 0, 0, 0, adelaide).Add(-time.Second).UTC()
+
 	season, err := repository.CreateSeason(ctx, program.SeasonRecord{
 		ID:      "00000000-0000-7000-8000-000000000028",
 		Slug:    "00000000-0000-7000-8000-000000000028",
 		Name:    "Integration Season",
 		Status:  "open",
-		StartAt: time.Now().UTC(),
-		EndAt:   time.Now().UTC().Add(24 * time.Hour),
+		StartAt: seasonStart,
+		EndAt:   seasonEnd,
 	}, "00000000-0000-7000-8000-000000000033", time.Now())
 	if err != nil {
 		t.Fatalf("create season: %#v %v", season, err)
