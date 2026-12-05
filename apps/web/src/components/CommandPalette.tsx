@@ -27,18 +27,33 @@ const accountCommands = [
   },
 ];
 
-export function CommandPalette({ items }: { items: NavItem[] }) {
+export function CommandPalette({
+  items,
+  showAnnouncements = false,
+}: {
+  items: NavItem[];
+  showAnnouncements?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const commands = useMemo(
     () => [
       ...items,
+      ...(showAnnouncements
+        ? [
+            {
+              label: 'Announcements',
+              description: 'Program updates and acknowledgements',
+              to: '/announcements',
+            },
+          ]
+        : []),
       ...accountCommands.filter(
         (command) => !items.some((item) => item.to === command.to),
       ),
     ],
-    [items],
+    [items, showAnnouncements],
   );
   const filtered = useMemo(
     () =>

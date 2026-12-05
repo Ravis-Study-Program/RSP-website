@@ -30,6 +30,8 @@ import {
   navigationItemActive,
   type NavItem,
 } from '@/navigation';
+import { canViewAnnouncements } from '@/announcements';
+import { AnnouncementsBell } from '@/components/AnnouncementsBell';
 import { CanaryRoleSwitcher } from '@/components/CanaryBar';
 import { CommandPalette } from '@/components/CommandPalette';
 import { BetaBadge } from '@/components/BetaBadge';
@@ -228,7 +230,11 @@ export function AppShell() {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <CanaryRoleSwitcher />
-            <CommandPalette items={navItems} />
+            <CommandPalette
+              items={navItems}
+              showAnnouncements={canViewAnnouncements(userQuery.data)}
+            />
+            <AnnouncementsBell />
           </div>
         </header>
         <main

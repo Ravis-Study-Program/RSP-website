@@ -24,6 +24,7 @@ import {
 import { refreshDiscordAvatar } from './identity/discord-avatar-refresh.js';
 import {
   accountSetupEmail,
+  announcementNotificationEmail,
   invitationEmail,
   newEmailVerificationEmail,
   roleChangeEmail,
@@ -1179,6 +1180,82 @@ async function handleRequest(
               parsed.data.inviterName,
               !canSignIn,
             ),
+      );
+      sendJson(response, 202, { queued: true }, id);
+      return;
+    }
+    if (url.pathname === '/internal/auth/announcements') {
+      if (
+        !hasValidServiceToken(
+          request.headers.authorization ?? null,
+          config.identityService.token,
+        )
+      ) {
+        sendProblem(
+          response,
+          401,
+          'invalid_service_token',
+          'Internal authentication failed',
+          id,
+        );
+        return;
+      }
+      if (request.method !== 'POST') {
+        sendProblem(
+          response,
+          405,
+          'method_not_allowed',
+          'POST is required',
+          id,
+          { allow: 'POST' },
+        );
+        return;
+      }
+      const parsed = z
+        .object({
+          id: z.uuid(),
+          to: z.email(),
+          name: z.string().min(1).max(100),
+          title: z.string().trim().min(1).max(200),
+          url: z.url(),
+          note: z.string().trim().max(500).optional(),
+          senderName: z.string().trim().min(1).max(200).optional(),
+        })
+        .safeParse(jsonBody);
+      if (!parsed.success) {
+        sendProblem(
+          response,
+          400,
+          'invalid_request',
+          'Invalid announcement notification',
+          id,
+        );
+        return;
+      }
+      const announcementUrl = new URL(parsed.data.url);
+      if (
+        announcementUrl.origin !== new URL(config.baseUrl).origin ||
+        !/^\/announcements\/[0-9a-fA-F-]+$/.test(announcementUrl.pathname)
+      ) {
+        sendProblem(
+          response,
+          400,
+          'invalid_request',
+          'Invalid announcement URL',
+          id,
+        );
+        return;
+      }
+      await accountLifecycle.queueEmail(
+        parsed.data.id,
+        announcementNotificationEmail(
+          parsed.data.to,
+          parsed.data.name,
+          parsed.data.title,
+          parsed.data.url,
+          parsed.data.note,
+          parsed.data.senderName,
+        ),
       );
       sendJson(response, 202, { queued: true }, id);
       return;

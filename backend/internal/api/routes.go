@@ -15,6 +15,7 @@ func registerRoutes(mux *http.ServeMux, a *API) {
 	registerAdminRoutes(mux, a)
 	registerCanaryRoutes(mux, a)
 	registerJobRoutes(mux, a)
+	registerAnnouncementRoutes(mux, a)
 }
 
 func registerSystemRoutes(mux *http.ServeMux, a *API) {

@@ -277,3 +277,72 @@ func (a Actor) CanReinstateMember(seasonID string, targetState EnrollmentState) 
 	}
 	return a.IsSeasonAdmin(seasonID)
 }
+
+// CanViewAnnouncements permits active members, student alumni, completed staff,
+// directors, and system admins to browse the announcements inbox.
+func (a Actor) CanViewAnnouncements() bool {
+	return a.authenticated() && (a.IsDirectorOrSystemAdmin() || a.CanAccessMemberDirectory() || a.CanAccessProgram())
+}
+
+// ActiveCoordinatorSeasonIDs returns the season IDs where the actor currently
+// holds an active coordinator enrollment.
+func (a Actor) ActiveCoordinatorSeasonIDs() []string {
+	var ids []string
+	for _, e := range a.Enrollments {
+		if e.Role == Coordinator && e.State == Active {
+			ids = append(ids, e.SeasonID)
+		}
+	}
+	return ids
+}
+
+// CanCreateAnnouncements reports whether the actor may publish announcements:
+// directors, system admins, and active coordinators.
+func (a Actor) CanCreateAnnouncements() bool {
+	return a.authenticated() && (a.IsDirectorOrSystemAdmin() || len(a.ActiveCoordinatorSeasonIDs()) > 0)
+}
+
+// CanManageAnnouncementScope reports whether the actor may create, edit, pin,
+// or delete an announcement with the supplied target scope. Directors and
+// system admins can manage any scope; active coordinators can manage
+// announcements targeted strictly at seasons they actively coordinate.
+func (a Actor) CanManageAnnouncementScope(seasonOnly bool, seasonIDs []string) bool {
+	if !a.authenticated() {
+		return false
+	}
+	if a.IsDirectorOrSystemAdmin() {
+		return true
+	}
+	if !seasonOnly || len(seasonIDs) == 0 {
+		return false
+	}
+	for _, sid := range seasonIDs {
+		e, ok := a.Enrollment(sid)
+		if !ok || e.Role != Coordinator || e.State != Active {
+			return false
+		}
+	}
+	return true
+}
+
+// CanViewAnnouncementReport reports whether the actor may view read and
+// acknowledgement counts and recipient lists for an announcement. Completed
+// coordinators retain read-only visibility for seasons they coordinated.
+func (a Actor) CanViewAnnouncementReport(seasonOnly bool, seasonIDs []string) bool {
+	if !a.authenticated() {
+		return false
+	}
+	if a.IsDirectorOrSystemAdmin() {
+		return true
+	}
+	if !seasonOnly || len(seasonIDs) == 0 {
+		return false
+	}
+	for _, sid := range seasonIDs {
+		e, ok := a.Enrollment(sid)
+		if !ok || e.Role != Coordinator || (e.State != Active && e.State != Completed) {
+			return false
+		}
+	}
+	return true
+}

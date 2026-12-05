@@ -13,6 +13,9 @@ use protected product features.
 | View approved active/alumni directory   |     Yes     |       Yes       |       Yes       |       Yes        |       Yes        |
 | Manage own global practice and mocks    |     Yes     |       Yes       |       Yes       |       Yes        |       Yes        |
 | View shared practice and mock feedback  |     Yes     |       Yes       |       Yes       |       Yes        |       Yes        |
+| View announcements & acknowledge own    |     Yes     |       Yes       |       Yes       |       Yes        |       Yes        |
+| Post/edit/delete announcements          |     No      |       No        | Own open season |   Any audience   |   Any audience   |
+| View announcement delivery reports      |     No      |       No        |   Own season    |   Any audience   |   Any audience   |
 | Post and delete own Monday updates      |     Yes     |       No        |       No        |        No        |        No        |
 | Read students' Monday updates           |     Own     |  Assigned only  |   Own season    |    Any season    |    Any season    |
 | Mark a student's Monday update          |     No      |  Assigned only  |  Assigned only  |        No        |        No        |

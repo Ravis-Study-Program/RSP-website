@@ -242,3 +242,36 @@ func (c Client) RequestEmailChange(ctx context.Context, input EmailChangeInput) 
 	}
 	return nil
 }
+
+// AnnouncementEmailInput notifies a targeted member that a new announcement is
+// waiting in their RSP inbox.
+type AnnouncementEmailInput struct {
+	ID         string `json:"id"`
+	To         string `json:"to"`
+	Name       string `json:"name"`
+	Title      string `json:"title"`
+	URL        string `json:"url"`
+	Note       string `json:"note,omitempty"`
+	SenderName string `json:"senderName,omitempty"`
+}
+
+func (c Client) SendAnnouncement(ctx context.Context, input AnnouncementEmailInput) error {
+	body, err := json.Marshal(input)
+	if err != nil {
+		return err
+	}
+	request, err := c.request(ctx, http.MethodPost, "/internal/auth/announcements", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err := c.httpClient().Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusAccepted {
+		return fmt.Errorf("auth announcement delivery returned %d", response.StatusCode)
+	}
+	return nil
+}
