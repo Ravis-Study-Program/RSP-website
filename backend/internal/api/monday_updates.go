@@ -260,6 +260,11 @@ func (a *API) putMondayUpdateMark(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusBadRequest, "mark must be one of way_ahead, doing_good, on_track, a_bit_behind, at_risk or kicked, or empty to clear it")
 		return
 	}
+	enrollment, enrolled := actor.Enrollment(seasonID)
+	if !enrolled || enrollment.State != authz.Active || (enrollment.Role != authz.Mentor && enrollment.Role != authz.Coordinator) {
+		writeErrorResponse(w, http.StatusForbidden, "Only a mentor of this student can mark this update.")
+		return
+	}
 	record, err := a.db.GetMondayUpdate(r.Context(), seasonID, updateID)
 	if err != nil {
 		a.writeStoreErrorResponse(w, err)
@@ -603,6 +608,11 @@ func (a *API) putMondayWeekMark(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := program.ValidateMondayUpdateDates(request.StartDate, request.EndDate, time.Now()); err != nil {
 		writeErrorResponse(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	enrollment, enrolled := actor.Enrollment(seasonID)
+	if !enrolled || enrollment.State != authz.Active || (enrollment.Role != authz.Mentor && enrollment.Role != authz.Coordinator) {
+		writeErrorResponse(w, http.StatusForbidden, "Only a mentor of this student can mark their week.")
 		return
 	}
 	assigned, err := a.db.IsMentorForWeek(r.Context(), seasonID, actor.UserID, request.StudentID, request.StartDate)

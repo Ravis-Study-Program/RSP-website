@@ -20,6 +20,9 @@ func (p *Store) UpsertMondayWeekMark(ctx context.Context, v program.MondayWeekMa
 		return v, err
 	}
 	defer tx.Rollback(context.Background())
+	if err := lockOpenSeason(ctx, tx, v.SeasonID); err != nil {
+		return v, err
+	}
 	var markID string
 	if err := tx.QueryRow(ctx, `INSERT INTO app.monday_week_marks(season_id,student_user_id,mentor_user_id,start_date,end_date,mark,comment_html)
 		VALUES($1,$2,$3,$4::date,$5::date,$6::app.monday_update_mark,NULLIF($7,''))
@@ -56,10 +59,12 @@ func (p *Store) ListMondayMentorReports(ctx context.Context, seasonID, startDate
 		JOIN app.user_profiles sp ON sp.user_id=student.user_id
 		LEFT JOIN app.student_requirements r ON r.enrollment_id=student.id
 		WHERE m.season_id=@seasonID AND m.deleted_at IS NULL
+		  AND mentor.state IN ('active','completed') AND mentor.deleted_at IS NULL
 		  AND student.role='student' AND student.deleted_at IS NULL
-		  -- Current students, and kicked ones up to the week they were kicked.
+		  -- Current students, and kicked ones whose mentorship ended on the kick.
 		  AND ((m.ended_at IS NULL AND student.state='active')
 		    OR (student.state='kicked' AND m.ended_at IS NOT NULL
+		      AND m.ended_at=student.state_changed_at
 		      AND (m.ended_at AT TIME ZONE 'Australia/Adelaide')::date >= @startDate::date))
 		  AND (@mentorID::uuid IS NULL OR mentor.user_id=@mentorID::uuid)
 		ORDER BY mp.display_name,mentor.user_id,sp.display_name,student.user_id`, args)
@@ -246,6 +251,9 @@ func (p *Store) ClearMondayWeekMark(ctx context.Context, seasonID, studentID, me
 		return err
 	}
 	defer tx.Rollback(context.Background())
+	if err := lockOpenSeason(ctx, tx, seasonID); err != nil {
+		return err
+	}
 	var markID string
 	err = tx.QueryRow(ctx, `DELETE FROM app.monday_week_marks
 		WHERE season_id=$1 AND student_user_id=$2 AND mentor_user_id=$3 AND start_date=$4::date RETURNING id`,
@@ -269,6 +277,13 @@ func (p *Store) ClearMondayUpdateMark(ctx context.Context, updateID, mentorID st
 		return err
 	}
 	defer tx.Rollback(context.Background())
+	var seasonID string
+	if err := tx.QueryRow(ctx, `SELECT season_id FROM app.monday_updates WHERE id=$1 AND deleted_at IS NULL`, updateID).Scan(&seasonID); err != nil {
+		return noRows(err)
+	}
+	if err := lockOpenSeason(ctx, tx, seasonID); err != nil {
+		return err
+	}
 	var markID string
 	err = tx.QueryRow(ctx, `DELETE FROM app.monday_update_marks WHERE update_id=$1 AND mentor_user_id=$2 RETURNING id`,
 		updateID, mentorID).Scan(&markID)
