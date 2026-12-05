@@ -10,6 +10,7 @@ import type {
   JobReferralBoard,
   JobReferralCandidate,
   JobReferralCounts,
+  JobUserPositionReportList,
 } from '@/api/generated/models';
 
 export class JobRequestError extends Error {
@@ -103,14 +104,30 @@ export function useJobCompanies() {
   });
 }
 
-export function useJobPositionProgress(positionId: string, enabled = true) {
+export function useJobPositionProgress(positionId?: string, enabled = true) {
   return useQuery({
     queryKey: ['jobs', 'position-progress', positionId],
     queryFn: () =>
       jobRequest<JobPositionProgress>(
-        `/jobs/positions/${encodeURIComponent(positionId)}/progress`,
+        `/jobs/positions/${encodeURIComponent(positionId!)}/progress`,
       ),
-    enabled,
+    enabled: Boolean(positionId && enabled),
+  });
+}
+
+export function useMyJobReports(userId?: string) {
+  return useQuery({
+    queryKey: ['jobs', 'my-reports', userId],
+    queryFn: async () =>
+      (
+        await jobRequest<JobUserPositionReportList>(
+          '/me/job-reports',
+          'GET',
+          undefined,
+          userId,
+        )
+      ).items,
+    enabled: Boolean(userId),
   });
 }
 

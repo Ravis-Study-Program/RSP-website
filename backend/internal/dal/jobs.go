@@ -10,11 +10,19 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const jobPositionColumns = `p.id,c.id,c.name,c.category,p.title,p.job_type,p.eligibility,p.application_url,p.locations,p.notes,p.status,p.created_at`
-const jobPositionJoin = `app.job_positions p JOIN app.job_companies c ON c.id=p.company_id`
+const jobPositionColumns = `p.id,c.id,c.name,c.category,p.title,p.job_type,p.eligibility,p.application_url,p.locations,p.notes,p.status,p.created_at,COALESCE(rc.bad_job_count,0),COALESCE(rc.duplicate_count,0),COALESCE(rc.closed_count,0)`
+const jobPositionReportLateral = `LEFT JOIN LATERAL (
+ SELECT
+  count(*) FILTER (WHERE r.reason='bad_job')::int AS bad_job_count,
+  count(*) FILTER (WHERE r.reason='duplicate')::int AS duplicate_count,
+  count(*) FILTER (WHERE r.reason='closed')::int AS closed_count
+ FROM app.job_position_reports r
+ WHERE r.position_id=p.id AND r.status='open'
+) rc ON p.id IS NOT NULL`
+const jobPositionJoin = `app.job_positions p JOIN app.job_companies c ON c.id=p.company_id ` + jobPositionReportLateral
 
 func positionTargets(v *jobs.Position) []any {
-	return []any{&v.ID, &v.Company.ID, &v.Company.Name, &v.Company.Category, &v.Title, &v.JobType, &v.Eligibility, &v.ApplicationURL, &v.Locations, &v.Notes, &v.Status, &v.CreatedAt}
+	return []any{&v.ID, &v.Company.ID, &v.Company.Name, &v.Company.Category, &v.Title, &v.JobType, &v.Eligibility, &v.ApplicationURL, &v.Locations, &v.Notes, &v.Status, &v.CreatedAt, &v.ReportCounts.BadJob, &v.ReportCounts.Duplicate, &v.ReportCounts.Closed}
 }
 
 // The small beta serializes Jobs writes only. This makes deduplication,
@@ -193,6 +201,11 @@ func (p *Store) SaveJobPosition(ctx context.Context, positionID, actorID, normal
 			return jobs.Position{}, err
 		}
 	}
+	if !creating && input.Status == "closed" {
+		if _, err := tx.Exec(ctx, `UPDATE app.job_position_reports SET status='resolved',resolved_by_user_id=$1,resolved_at=now(),updated_at=now() WHERE position_id=$2 AND status='open' AND reason='closed'`, actorID, positionID); err != nil {
+			return jobs.Position{}, err
+		}
+	}
 	action := "job_position.updated"
 	if creating {
 		action = "job_position.created"
@@ -227,7 +240,14 @@ func (p *Store) ListJobApplications(ctx context.Context, userID, boundary string
 	if err := p.pool.QueryRow(ctx, `SELECT count(*) FROM app.job_applications WHERE user_id=$1`, userID).Scan(&total); err != nil {
 		return nil, false, 0, err
 	}
-	rows, err := p.pool.Query(ctx, `SELECT a.id,a.status,a.share_progress,`+jobPositionColumns+` FROM app.job_applications a JOIN app.job_positions p ON a.position_id=p.id JOIN app.job_companies c ON c.id=p.company_id
+	rows, err := p.pool.Query(ctx, `SELECT a.id,a.status,a.share_progress,
+ p.id,c.id,c.name,c.category,p.title,p.job_type,p.eligibility,p.application_url,p.locations,p.notes,p.status,p.created_at,
+ COALESCE(rc.bad_job_count,0),COALESCE(rc.duplicate_count,0),COALESCE(rc.closed_count,0),
+ a.custom_company_name,a.custom_company_category,a.custom_title,a.custom_job_type,a.custom_application_url,a.custom_locations,a.custom_notes
+ FROM app.job_applications a
+ LEFT JOIN app.job_positions p ON a.position_id=p.id
+ LEFT JOIN app.job_companies c ON c.id=p.company_id
+ `+jobPositionReportLateral+`
  WHERE a.user_id=$1 AND ($2='' OR a.id>NULLIF($2,'')::uuid) ORDER BY a.id LIMIT $3`, userID, boundary, limit+1)
 	if err != nil {
 		return nil, false, 0, err
@@ -235,9 +255,51 @@ func (p *Store) ListJobApplications(ctx context.Context, userID, boundary string
 	out := []jobs.Application{}
 	for rows.Next() {
 		v := jobs.Application{Stages: []jobs.Stage{}}
-		if err = rows.Scan(append([]any{&v.ID, &v.Status, &v.ShareProgress}, positionTargets(&v.Position)...)...); err != nil {
+		var posID, compID, compName, compCat, posTitle, posType, posElig, posURL, posNotes, posStatus *string
+		var posLocations []string
+		var posCreatedAt *time.Time
+		var reportCounts jobs.ReportCounts
+		var customCompany, customCategory, customTitle, customJobType, customURL, customNotes *string
+		var customLocations []string
+		if err = rows.Scan(
+			&v.ID, &v.Status, &v.ShareProgress,
+			&posID, &compID, &compName, &compCat, &posTitle, &posType, &posElig, &posURL, &posLocations, &posNotes, &posStatus, &posCreatedAt,
+			&reportCounts.BadJob, &reportCounts.Duplicate, &reportCounts.Closed,
+			&customCompany, &customCategory, &customTitle, &customJobType, &customURL, &customLocations, &customNotes,
+		); err != nil {
 			rows.Close()
 			return nil, false, 0, err
+		}
+		if posID != nil {
+			if posLocations == nil {
+				posLocations = []string{}
+			}
+			v.Position = &jobs.Position{
+				ID:             *posID,
+				Company:        jobs.Company{ID: *compID, Name: *compName, Category: *compCat},
+				Title:          *posTitle,
+				JobType:        *posType,
+				Eligibility:    *posElig,
+				ApplicationURL: *posURL,
+				Locations:      posLocations,
+				Notes:          *posNotes,
+				Status:         *posStatus,
+				CreatedAt:      *posCreatedAt,
+				ReportCounts:   reportCounts,
+			}
+		} else {
+			if customLocations == nil {
+				customLocations = []string{}
+			}
+			v.CustomPosition = &jobs.CustomPosition{
+				CompanyName:    *customCompany,
+				Category:       *customCategory,
+				Title:          *customTitle,
+				JobType:        *customJobType,
+				ApplicationURL: *customURL,
+				Locations:      customLocations,
+				Notes:          *customNotes,
+			}
 		}
 		out = append(out, v)
 	}
@@ -273,6 +335,32 @@ func (p *Store) ListJobApplications(ctx context.Context, userID, boundary string
 		out[i].Stages = append(out[i].Stages, stage)
 	}
 	return out, more, total, rows.Err()
+}
+
+func (p *Store) CreateCustomJobApplication(ctx context.Context, userID string, input jobs.CustomApplicationInput) (string, error) {
+	tx, err := p.beginJobs(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(context.Background())
+	locations := input.Locations
+	if locations == nil {
+		locations = []string{}
+	}
+	var appID string
+	err = tx.QueryRow(ctx, `INSERT INTO app.job_applications(
+ user_id,position_id,share_progress,
+ custom_company_name,custom_company_category,custom_title,custom_job_type,custom_application_url,custom_locations,custom_notes
+ ) VALUES($1,NULL,false,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+		userID, input.CompanyName, input.Category, input.Title, input.JobType, input.ApplicationURL, locations, input.Notes,
+	).Scan(&appID)
+	if err != nil {
+		return "", mapDatabaseError(err)
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO app.job_application_stages(application_id,title,happened_on,initial) VALUES($1,'Applied',$2,true)`, appID, input.Date); err != nil {
+		return "", mapDatabaseError(err)
+	}
+	return appID, tx.Commit(ctx)
 }
 
 func (p *Store) ApplyToJob(ctx context.Context, userID, positionID, date string) (string, error) {
@@ -513,6 +601,9 @@ func (p *Store) MergeJobPositions(ctx context.Context, actorID, sourceID, target
 	if _, err = tx.Exec(ctx, `DELETE FROM app.job_referral_requests WHERE position_id=$1`, source); err != nil {
 		return jobs.Position{}, err
 	}
+	if _, err = tx.Exec(ctx, `UPDATE app.job_position_reports SET status='resolved',resolved_by_user_id=$1,resolved_at=now(),updated_at=now() WHERE position_id=$2 AND status='open'`, actorID, source); err != nil {
+		return jobs.Position{}, err
+	}
 	if err = appendAuditTx(ctx, tx, newAudit(actorID, "job_position.merged", "job_position", source, map[string]any{"targetId": target}, time.Now().UTC())); err != nil {
 		return jobs.Position{}, err
 	}
@@ -520,6 +611,64 @@ func (p *Store) MergeJobPositions(ctx context.Context, actorID, sourceID, target
 		return jobs.Position{}, err
 	}
 	return p.GetJobPosition(ctx, target)
+}
+
+// DeleteJobPosition removes a bad shared listing while converting any tracked
+// member applications on it (or aliases merged into it) into private custom
+// applications so no member loses their stages or private notes.
+func (p *Store) DeleteJobPosition(ctx context.Context, actorID, positionID string) error {
+	tx, err := p.beginJobs(ctx, actorID)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(context.Background())
+	var merged *string
+	var companyName, companyCategory, title, jobType, applicationURL, notes string
+	var locations []string
+	err = tx.QueryRow(ctx, `SELECT p.merged_into_id,c.name,c.category,p.title,p.job_type,p.application_url,p.locations,p.notes
+ FROM app.job_positions p JOIN app.job_companies c ON c.id=p.company_id WHERE p.id=$1`, positionID).Scan(
+		&merged, &companyName, &companyCategory, &title, &jobType, &applicationURL, &locations, &notes,
+	)
+	if err != nil {
+		return noRows(err)
+	}
+	if merged != nil {
+		return ErrConflict
+	}
+	if locations == nil {
+		locations = []string{}
+	}
+	rows, err := tx.Query(ctx, `WITH RECURSIVE tree AS (
+ SELECT id, 0 AS depth FROM app.job_positions WHERE id=$1
+ UNION ALL
+ SELECT p.id, t.depth+1 FROM app.job_positions p JOIN tree t ON p.merged_into_id=t.id
+ ) SELECT id FROM tree ORDER BY depth DESC, id`, positionID)
+	if err != nil {
+		return err
+	}
+	treeIDs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `UPDATE app.job_applications
+ SET position_id=NULL,share_progress=false,
+  custom_company_name=$1,custom_company_category=$2,custom_title=$3,custom_job_type=$4,
+  custom_application_url=$5,custom_locations=$6,custom_notes=$7
+ WHERE position_id=ANY($8::uuid[])`,
+		companyName, companyCategory, title, jobType, applicationURL, locations, notes, treeIDs,
+	); err != nil {
+		return mapDatabaseError(err)
+	}
+	// Delete merged aliases leaf-first so self-referencing merged_into_id FKs stay valid.
+	for _, id := range treeIDs {
+		if _, err = tx.Exec(ctx, `DELETE FROM app.job_positions WHERE id=$1`, id); err != nil {
+			return mapDatabaseError(err)
+		}
+	}
+	if err = appendAuditTx(ctx, tx, newAudit(actorID, "job_position.deleted", "job_position", positionID, map[string]any{"companyName": companyName, "title": title}, time.Now().UTC())); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // JobPositionForURL also follows merged aliases, so old external links cannot
@@ -545,8 +694,16 @@ func (p *Store) EditJobApplication(ctx context.Context, userID, applicationID st
 	}
 	defer tx.Rollback(context.Background())
 	var current string
-	if err = tx.QueryRow(ctx, `SELECT status FROM app.job_applications WHERE id=$1 AND user_id=$2 FOR UPDATE`, applicationID, userID).Scan(&current); err != nil {
+	var positionID *string
+	if err = tx.QueryRow(ctx, `SELECT status,position_id FROM app.job_applications WHERE id=$1 AND user_id=$2 FOR UPDATE`, applicationID, userID).Scan(&current, &positionID); err != nil {
 		return noRows(err)
+	}
+	if positionID == nil {
+		if input.ShareProgress != nil && *input.ShareProgress {
+			return jobs.ErrCustomProgressNotAllowed
+		}
+	} else if input.CustomPosition != nil {
+		return jobs.ErrCustomRoleNotEditable
 	}
 	rows, err := tx.Query(ctx, `SELECT id,initial FROM app.job_application_stages WHERE application_id=$1`, applicationID)
 	if err != nil {
@@ -590,8 +747,27 @@ func (p *Store) EditJobApplication(ctx context.Context, userID, applicationID st
 	if _, err = tx.Exec(ctx, `DELETE FROM app.job_application_stages WHERE application_id=$1 AND NOT (id=ANY($2::uuid[])) AND NOT initial`, applicationID, kept); err != nil {
 		return err
 	}
-	if current != input.Status || input.ShareProgress != nil {
-		if _, err = tx.Exec(ctx, `UPDATE app.job_applications SET status=$1,share_progress=COALESCE($2,share_progress) WHERE id=$3`, input.Status, input.ShareProgress, applicationID); err != nil {
+	if positionID == nil && input.CustomPosition != nil {
+		locations := input.CustomPosition.Locations
+		if locations == nil {
+			locations = []string{}
+		}
+		if _, err = tx.Exec(ctx, `UPDATE app.job_applications
+ SET custom_company_name=$1,custom_company_category=$2,custom_title=$3,custom_job_type=$4,
+  custom_application_url=$5,custom_locations=$6,custom_notes=$7,share_progress=false
+ WHERE id=$8`,
+			input.CustomPosition.CompanyName, input.CustomPosition.Category, input.CustomPosition.Title, input.CustomPosition.JobType,
+			input.CustomPosition.ApplicationURL, locations, input.CustomPosition.Notes, applicationID,
+		); err != nil {
+			return mapDatabaseError(err)
+		}
+	}
+	if current != input.Status || (positionID != nil && input.ShareProgress != nil) {
+		var share *bool
+		if positionID != nil {
+			share = input.ShareProgress
+		}
+		if _, err = tx.Exec(ctx, `UPDATE app.job_applications SET status=$1,share_progress=COALESCE($2,share_progress) WHERE id=$3`, input.Status, share, applicationID); err != nil {
 			return err
 		}
 	}

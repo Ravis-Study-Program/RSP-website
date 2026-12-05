@@ -18,8 +18,12 @@ import {
   IconArchive,
   IconArchiveOff,
   IconBuilding,
+  IconCheck,
   IconDotsVertical,
   IconEdit,
+  IconFlag,
+  IconFlagFilled,
+  IconFlagOff,
   IconGitMerge,
   IconPlus,
   IconTrash,
@@ -30,12 +34,15 @@ import {
   useJobApplications,
   useJobPositions,
   useJobReferralCounts,
+  useMyJobReports,
 } from '@/api/jobs';
 import type {
   JobApplication,
+  JobCategory,
   JobStage,
   JobCompany,
   JobPosition,
+  JobPositionReportReason,
 } from '@/api/generated/models';
 import { Page, PageHeader, usePageTitle } from '@/components/Common';
 import { DataTable, ExpandRowButton } from '@/components/DataTable';
@@ -44,6 +51,7 @@ import { NamedConfirmation } from '@/components/Dialogs';
 import { InfoTip } from '@/components/InfoTip';
 import {
   CompanyForm,
+  CustomApplicationForm,
   JobSelect,
   MergePositionForm,
   PositionForm,
@@ -54,6 +62,13 @@ import { ReferralGuidelines, Referrals } from '@/components/Referrals';
 import { StatusBadge } from '@/components/StatusBadge';
 import { BetaBadge } from '@/components/BetaBadge';
 import { Button, buttonVariants } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   DropdownMenu,
@@ -61,20 +76,30 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { PopoverTitle } from '@/components/ui/popover';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { formatCalendarDay } from '@/utils';
 import {
+  applicationRole,
   canAccessJobReferrals,
   canManageJobs,
   canRequestJobReferral,
   jobApplicationStatuses,
   jobCategories,
   jobCategoryControlClasses,
+  jobReportReasons,
   jobTypes,
   localJobDate,
   positionInput,
+  reportCountForReason,
+  totalReportCount,
+  type ApplicationRole,
 } from '@/jobs';
 
 export function JobsPage() {
@@ -86,6 +111,7 @@ export function JobsPage() {
   );
   const location = useLocation();
   const navigate = useNavigate();
+  const [addPositionOpen, setAddPositionOpen] = useState(false);
   const active = location.pathname.split('/')[2] || 'positions';
   const pageTabs = (
     <TabsList
@@ -165,7 +191,21 @@ export function JobsPage() {
             layout={layout}
           />
         ) : (
-          layout(active === 'positions' ? <AddPosition /> : undefined)
+          layout(
+            active === 'positions' ? (
+              <AddPosition
+                open={addPositionOpen}
+                onOpenChange={setAddPositionOpen}
+              />
+            ) : active === 'applications' ? (
+              <AddCustomApplication
+                onPostPublicly={() => {
+                  navigate('/jobs');
+                  setAddPositionOpen(true);
+                }}
+              />
+            ) : undefined,
+          )
         )}
       </Page>
     );
@@ -199,14 +239,18 @@ function JobsHelp() {
           <dd>
             Start here to find roles. Apply on the employer’s site, then tick{' '}
             <strong>Applied</strong> in RSP to add the role to My Applications.
+            Use the flag button to report a bad job, duplicate, or closed
+            listing.
           </dd>
         </div>
         <div>
           <dt className="font-semibold text-foreground">My Applications</dt>
           <dd>
-            Open an application to update its status or log interview stages,
-            dates, and private notes. Share Progress adds your stages to the
-            position’s shared counts. Your name, dates, and notes stay private.
+            Track applications from Positions or add private applications only
+            you can see. Open an application to update its status or log
+            interview stages, dates, and private notes. For shared positions,
+            Share Progress adds your stages to the position’s shared counts.
+            Your name, dates, and notes stay private.
           </dd>
         </div>
         <div>
@@ -231,9 +275,14 @@ function JobsHelp() {
   );
 }
 
-function AddPosition() {
+function AddPosition({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const user = useJobsUser();
-  const [open, setOpen] = useState(false);
   if (!user)
     return (
       <Link
@@ -245,11 +294,63 @@ function AddPosition() {
     );
   return (
     <>
-      <Button onClick={() => setOpen(true)}>
+      <Button onClick={() => onOpenChange(true)}>
         <IconPlus size={18} aria-hidden="true" />
         Add Position
       </Button>
-      {open && <PositionForm onClose={() => setOpen(false)} />}
+      {open && <PositionForm onClose={() => onOpenChange(false)} />}
+    </>
+  );
+}
+
+function AddCustomApplication({
+  onPostPublicly,
+}: {
+  onPostPublicly: () => void;
+}) {
+  const user = useJobsUser();
+  const [step, setStep] = useState<'closed' | 'confirm' | 'form'>('closed');
+  if (!user) return null;
+  return (
+    <>
+      <Button onClick={() => setStep('confirm')}>
+        <IconPlus size={18} aria-hidden="true" />
+        Add Private Application
+      </Button>
+      <AlertDialog
+        open={step === 'confirm'}
+        onOpenChange={(open) => {
+          if (!open) setStep('closed');
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogTitle>Add a private application?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Private applications are only visible to you and will not appear on
+            Positions or share progress. If other RSP members could benefit from
+            this position, post it on Positions instead.
+          </AlertDialogDescription>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button
+              variant="secondary"
+              type="button"
+              onClick={() => {
+                setStep('closed');
+                onPostPublicly();
+              }}
+            >
+              Post on Positions Instead
+            </Button>
+            <Button type="button" onClick={() => setStep('form')}>
+              Add Private Application
+            </Button>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+      {step === 'form' && (
+        <CustomApplicationForm onClose={() => setStep('closed')} />
+      )}
     </>
   );
 }
@@ -267,31 +368,49 @@ function CompanyLink({ position }: { position: JobPosition }) {
   );
 }
 
-/** Where a position's company category (its Details colour) sorts. */
-function categoryRank(position: JobPosition) {
-  return jobCategories.findIndex(
-    (category) => category.value === position.company.category,
+function ApplicationCompanyLink({ role }: { role: ApplicationRole }) {
+  if (!role.applicationUrl) {
+    return (
+      <span className="inline-flex min-h-8 max-w-full min-w-0 items-center font-medium text-foreground">
+        <span className="truncate">{role.companyName}</span>
+      </span>
+    );
+  }
+  return (
+    <ExternalLink
+      href={role.applicationUrl}
+      aria-label={`Apply for ${role.title} at ${role.companyName}`}
+      title={`Apply at ${role.companyName} (opens in a new tab)`}
+      className="min-h-8 min-w-0 rounded-sm font-medium text-foreground"
+    >
+      <span className="truncate">{role.companyName}</span>
+    </ExternalLink>
   );
+}
+
+/** Where a company category (its Details colour) sorts. */
+function categoryRank(category: JobCategory) {
+  return jobCategories.findIndex((entry) => entry.value === category);
 }
 
 function JobDetailsButton<T>({
   row,
-  position,
+  title,
+  category,
   history = false,
 }: {
   row: Row<T>;
-  position: JobPosition;
+  title: string;
+  category: JobCategory;
   history?: boolean;
 }) {
-  const category = jobCategories.find(
-    (c) => c.value === position.company.category,
-  )?.label;
+  const categoryLabel = jobCategories.find((c) => c.value === category)?.label;
   return (
     <ExpandRowButton
       row={row}
-      subject={`${history ? 'history' : 'details'} for ${position.title} · ${category}`}
-      title={category}
-      className={`rounded-sm hover:text-job-category-foreground aria-expanded:text-job-category-foreground ${jobCategoryControlClasses[position.company.category]}`}
+      subject={`${history ? 'history' : 'details'} for ${title} · ${categoryLabel}`}
+      title={categoryLabel}
+      className={`rounded-sm hover:text-job-category-foreground aria-expanded:text-job-category-foreground ${jobCategoryControlClasses[category]}`}
     />
   );
 }
@@ -361,6 +480,53 @@ function PositionOverview({
   );
 }
 
+function ApplicationOverview({
+  role,
+  showTitle = true,
+}: {
+  role: ApplicationRole;
+  showTitle?: boolean;
+}) {
+  const type = jobTypes.find((entry) => entry.value === role.jobType)?.label;
+  const category = jobCategories.find(
+    (entry) => entry.value === role.category,
+  )?.label;
+  return (
+    <div className="grid min-w-0 gap-2">
+      {showTitle && (
+        <h3 className="text-base font-semibold [overflow-wrap:anywhere]">
+          {role.title}
+        </h3>
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+        {showTitle && (
+          <span className="font-medium text-foreground [overflow-wrap:anywhere]">
+            {role.companyName}
+          </span>
+        )}
+        <span className="[overflow-wrap:anywhere]">
+          {[type, category, ...role.locations].filter(Boolean).join(' · ')}
+        </span>
+        {role.createdAt && (
+          <span className="whitespace-nowrap">
+            Added{' '}
+            <time dateTime={role.createdAt}>
+              {formatCalendarDay(new Date(role.createdAt))}
+            </time>
+          </span>
+        )}
+        {role.status === 'closed' && <StatusBadge>Position Closed</StatusBadge>}
+      </div>
+      {role.eligibility && (
+        <div className="grid gap-1">
+          <h4 className="text-sm font-semibold">Eligibility Requirements</h4>
+          <JobText text={role.eligibility} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PositionNotes({ notes }: { notes: string }) {
   if (!notes) return null;
   return (
@@ -414,6 +580,7 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
   const user = useJobsUser();
   const positions = useJobPositions();
   const applications = useJobApplications(user?.id);
+  const myReports = useMyJobReports(user?.id);
   const referralCounts = useJobReferralCounts(
     canAccessJobReferrals(user) ? user?.id : undefined,
   );
@@ -444,10 +611,17 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
   const [edit, setEdit] = useState<JobPosition>();
   const [company, setCompany] = useState<JobCompany>();
   const [merge, setMerge] = useState<JobPosition>();
+  const [clearReportsTarget, setClearReportsTarget] = useState<JobPosition>();
   const [closePosition, setClosePosition] = useState<JobPosition>();
+  const [deletePosition, setDeletePosition] = useState<JobPosition>();
   const [remove, setRemove] = useState<JobApplication>();
   const all = positions.data ?? [];
-  const appliedIDs = new Set(applications.data?.map((a) => a.position.id));
+  const appliedIDs = new Set(
+    applications.data?.flatMap((a) => (a.position ? [a.position.id] : [])),
+  );
+  const myReportByPosition = new Map(
+    myReports.data?.map((r) => [r.positionId, r.reason]),
+  );
   const referrerCounts = new Map(
     referralCounts.data?.map(({ companyId, count }) => [companyId, count]),
   );
@@ -458,7 +632,7 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
     (a, b) => Number(b.id === focusID) - Number(a.id === focusID),
   );
   const appFor = (p: JobPosition) =>
-    applications.data?.find((a) => a.position.id === p.id);
+    applications.data?.find((a) => a.position?.id === p.id);
   function setPositionPending(id: string, pending: boolean) {
     setPendingPositions((previous) => {
       const next = new Set(previous);
@@ -556,7 +730,148 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
       setPositionPending(p.id, false);
     }
   }
+  async function toggleReport(p: JobPosition, reason: JobPositionReportReason) {
+    if (!user) return;
+    setError('');
+    setPositionPending(p.id, true);
+    try {
+      if (myReportByPosition.get(p.id) === reason) {
+        await save(`/jobs/positions/${p.id}/report`, 'DELETE');
+      } else {
+        await save(`/jobs/positions/${p.id}/report`, 'PUT', { reason });
+      }
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : 'Unable to update your report.',
+      );
+    } finally {
+      setPositionPending(p.id, false);
+    }
+  }
+  function reportControl(p: JobPosition, hideWhenEmpty = false) {
+    const total = totalReportCount(p.reportCounts);
+    const mine = myReportByPosition.get(p.id);
+    if (!user && total === 0) {
+      return hideWhenEmpty ? null : (
+        <span className="text-muted-foreground">—</span>
+      );
+    }
+    const FlagIcon = mine ? IconFlagFilled : IconFlag;
+    const countLabel = `${total} ${total === 1 ? 'report' : 'reports'}`;
+    const triggerButton = (
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={pendingPositions.has(p.id)}
+        title={
+          user
+            ? mine
+              ? 'Update or withdraw your report'
+              : 'Report position'
+            : countLabel
+        }
+        aria-label={
+          user
+            ? `Report ${p.title} at ${p.company.name}${total > 0 ? `, ${countLabel}` : ''}`
+            : `${countLabel} for ${p.title} at ${p.company.name}`
+        }
+        className={cn(
+          'h-8 gap-1 px-2',
+          !hideWhenEmpty && '-ml-2',
+          total > 0
+            ? 'bg-warning-soft text-warning hover:bg-warning-soft/80 hover:text-warning aria-expanded:bg-warning-soft/80 aria-expanded:text-warning'
+            : 'text-muted-foreground',
+        )}
+      />
+    );
+    const triggerContent = (
+      <>
+        <FlagIcon size={16} aria-hidden="true" />
+        {total > 0 && (
+          <span className="text-xs font-medium tabular-nums">{total}</span>
+        )}
+      </>
+    );
+    if (!user) {
+      return (
+        <Popover>
+          <PopoverTrigger render={triggerButton}>
+            {triggerContent}
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-52 gap-3 p-3">
+            <PopoverTitle className="text-sm font-semibold">
+              Open Reports
+            </PopoverTitle>
+            <dl className="grid gap-1.5 text-sm">
+              {jobReportReasons.map((reason) => {
+                const count = reportCountForReason(
+                  p.reportCounts,
+                  reason.value,
+                );
+                return (
+                  <div
+                    key={reason.value}
+                    className="flex items-center justify-between gap-3"
+                  >
+                    <dt className="text-foreground">{reason.label}</dt>
+                    <dd className="text-muted-foreground tabular-nums">
+                      {count}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+            <Link
+              to="/sign-in?returnTo=%2Fjobs"
+              className={buttonVariants({
+                variant: 'outline',
+                size: 'sm',
+                className: 'w-full',
+              })}
+            >
+              Sign In to Report
+            </Link>
+          </PopoverContent>
+        </Popover>
+      );
+    }
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger render={triggerButton}>
+          {triggerContent}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="min-w-44">
+          {jobReportReasons.map((reason) => {
+            const count = reportCountForReason(p.reportCounts, reason.value);
+            const selected = mine === reason.value;
+            const disabled = reason.value === 'closed' && p.status === 'closed';
+            return (
+              <DropdownMenuItem
+                key={reason.value}
+                disabled={disabled}
+                onClick={() => void toggleReport(p, reason.value)}
+                className="justify-between gap-3"
+              >
+                <span className="flex items-center gap-2">
+                  <span className="inline-flex size-4 items-center justify-center">
+                    {selected && <IconCheck size={15} aria-hidden="true" />}
+                  </span>
+                  <span>{reason.label}</span>
+                </span>
+                {count > 0 && (
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {count}
+                  </span>
+                )}
+              </DropdownMenuItem>
+            );
+          })}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
   function staffMenu(p: JobPosition) {
+    const reported = totalReportCount(p.reportCounts) > 0;
     return canManageJobs(user) ? (
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -580,6 +895,13 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
           >
             <IconBuilding size={17} aria-hidden="true" /> Edit Company
           </DropdownMenuItem>
+          {reported && (
+            <DropdownMenuItem
+              onClick={() => staffAction(() => setClearReportsTarget(p))}
+            >
+              <IconFlagOff size={17} aria-hidden="true" /> Clear Reports
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             variant={p.status === 'open' ? 'destructive' : 'default'}
             onClick={() =>
@@ -602,6 +924,12 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
           >
             <IconGitMerge size={17} aria-hidden="true" /> Merge Duplicate
           </DropdownMenuItem>
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => staffAction(() => setDeletePosition(p))}
+          >
+            <IconTrash size={17} aria-hidden="true" /> Delete Position
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     ) : null;
@@ -609,11 +937,17 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
   const columns: ColumnDef<JobPosition>[] = [
     {
       id: 'details',
-      accessorFn: categoryRank,
+      accessorFn: (p) => categoryRank(p.company.category),
       // In the category filter's order: FAAMG first.
       sortDescFirst: false,
       header: 'Details',
-      cell: ({ row }) => <JobDetailsButton row={row} position={row.original} />,
+      cell: ({ row }) => (
+        <JobDetailsButton
+          row={row}
+          title={row.original.title}
+          category={row.original.company.category}
+        />
+      ),
       enableColumnFilter: false,
       meta: { width: 4.5 },
     },
@@ -622,18 +956,18 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
       accessorFn: (p) => p.company.name,
       header: 'Company',
       cell: ({ row }) => companyCell(row.original),
-      meta: { width: 12, wrap: true },
+      meta: { width: 10.5, wrap: true },
     },
     {
       accessorKey: 'title',
       header: 'Job Title',
       cell: ({ row }) => (
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <span className="truncate" title={row.original.title}>
             {row.original.title}
           </span>
           {row.original.status === 'closed' && (
-            <StatusBadge>Closed</StatusBadge>
+            <StatusBadge className="shrink-0">Closed</StatusBadge>
           )}
         </div>
       ),
@@ -643,7 +977,7 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
       header: 'Job Type',
       cell: ({ row }) =>
         jobTypes.find((t) => t.value === row.original.jobType)?.label,
-      meta: { width: 7, filterOptions: jobTypes },
+      meta: { width: 6, filterOptions: jobTypes },
     },
     {
       accessorKey: 'eligibility',
@@ -653,13 +987,13 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
           {row.original.eligibility || '—'}
         </span>
       ),
-      meta: { width: 10 },
+      meta: { width: 9 },
     },
     {
       id: 'location',
       accessorFn: (p) => p.locations.join(' · '),
       header: 'Locations',
-      meta: { width: 10 },
+      meta: { width: 9 },
     },
     {
       id: 'added',
@@ -678,7 +1012,7 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
       header: 'Added',
       cell: ({ row }) => <PositionAddedDate position={row.original} />,
       enableColumnFilter: false,
-      meta: { width: 7 },
+      meta: { width: 6.5 },
     },
     ...(user
       ? [
@@ -693,6 +1027,15 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
           } as ColumnDef<JobPosition>,
         ]
       : []),
+    {
+      id: 'reports',
+      accessorFn: (p) => totalReportCount(p.reportCounts),
+      header: 'Reports',
+      cell: ({ row }) => reportControl(row.original),
+      enableColumnFilter: false,
+      sortDescFirst: true,
+      meta: { width: 6.25 },
+    },
     ...(canManageJobs(user)
       ? [
           {
@@ -848,10 +1191,17 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
           <div className="grid gap-3">
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
-                <JobDetailsButton row={row} position={row.original} />
+                <JobDetailsButton
+                  row={row}
+                  title={row.original.title}
+                  category={row.original.company.category}
+                />
                 {companyCell(row.original)}
               </div>
-              {staffMenu(row.original)}
+              <div className="flex shrink-0 items-center gap-1">
+                {reportControl(row.original, true)}
+                {staffMenu(row.original)}
+              </div>
             </div>
             <h3 className="font-semibold">{row.original.title}</h3>
             <p className="text-sm text-muted-foreground">
@@ -883,6 +1233,30 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
       {company && (
         <CompanyForm company={company} onClose={() => setCompany(undefined)} />
       )}
+      {clearReportsTarget &&
+        (() => {
+          const total = totalReportCount(clearReportsTarget.reportCounts);
+          return (
+            <NamedConfirmation
+              open
+              name={clearReportsTarget.title}
+              title={`Clear reports for ${clearReportsTarget.company.name} (${clearReportsTarget.title})?`}
+              actionLabel="Clear Reports"
+              confirmLabel="Confirm"
+              requireTyping={false}
+              description={`This clears all ${total} open ${total === 1 ? 'report' : 'reports'} for this position.`}
+              onOpenChange={(open) => {
+                if (!open) setClearReportsTarget(undefined);
+              }}
+              onConfirm={() =>
+                save(
+                  `/jobs/positions/${clearReportsTarget.id}/reports/clear`,
+                  'POST',
+                ).then(() => undefined)
+              }
+            />
+          );
+        })()}
       {closePosition && (
         <NamedConfirmation
           open
@@ -891,7 +1265,7 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
           actionLabel="Close Position"
           confirmLabel="Confirm"
           requireTyping={false}
-          description={`This closes the listing at ${closePosition.company.name} and removes it from Open Positions. Existing applications and private notes are kept. You can reopen it later.`}
+          description={`This closes the position at ${closePosition.company.name} and removes it from Open Positions. Existing applications and private notes are kept. You can reopen it later.`}
           onOpenChange={(open) => {
             if (!open) setClosePosition(undefined);
           }}
@@ -903,6 +1277,25 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
           }
         />
       )}
+      {deletePosition && (
+        <NamedConfirmation
+          open
+          name={deletePosition.title}
+          title={`Delete position at ${deletePosition.company.name} (${deletePosition.title})?`}
+          actionLabel="Delete Position"
+          confirmLabel="Confirm"
+          requireTyping={false}
+          description={`This permanently removes the position at ${deletePosition.company.name} from Positions and withdraws open referral requests for it. Any members who tracked it will keep their application history as a private application.`}
+          onOpenChange={(open) => {
+            if (!open) setDeletePosition(undefined);
+          }}
+          onConfirm={() =>
+            save(`/jobs/positions/${deletePosition.id}`, 'DELETE').then(
+              () => undefined,
+            )
+          }
+        />
+      )}
       {merge && (
         <MergePositionForm
           source={merge}
@@ -910,25 +1303,29 @@ function Positions({ toolbarLead }: { toolbarLead: ReactNode }) {
           onClose={() => setMerge(undefined)}
         />
       )}
-      {remove && (
-        <NamedConfirmation
-          open
-          name={remove.position.title}
-          title={`Remove application for ${remove.position.company.name} (${remove.position.title})?`}
-          actionLabel="Remove Application"
-          confirmLabel="Confirm"
-          requireTyping={false}
-          description="This removes your application and all its private stage notes."
-          onOpenChange={(open) => {
-            if (!open) setRemove(undefined);
-          }}
-          onConfirm={() =>
-            save(`/me/job-applications/${remove.id}`, 'DELETE').then(
-              () => undefined,
-            )
-          }
-        />
-      )}
+      {remove &&
+        (() => {
+          const removeRole = applicationRole(remove);
+          return (
+            <NamedConfirmation
+              open
+              name={removeRole.title}
+              title={`Remove application for ${removeRole.companyName} (${removeRole.title})?`}
+              actionLabel="Remove Application"
+              confirmLabel="Confirm"
+              requireTyping={false}
+              description="This removes your application and all its private stage notes."
+              onOpenChange={(open) => {
+                if (!open) setRemove(undefined);
+              }}
+              onConfirm={() =>
+                save(`/me/job-applications/${remove.id}`, 'DELETE').then(
+                  () => undefined,
+                )
+              }
+            />
+          );
+        })()}
     </>
   );
 }
@@ -945,13 +1342,14 @@ function Applications({ toolbarLead }: { toolbarLead: ReactNode }) {
     .filter((a) => status === 'all' || a.status === status)
     .sort((a, b) => Number(b.id === focus) - Number(a.id === focus));
   function editButton(application: JobApplication) {
+    const role = applicationRole(application);
     return (
       <Button
         type="button"
         variant="ghost"
         size="icon"
         title="Edit"
-        aria-label={`Edit application for ${application.position.title} at ${application.position.company.name}`}
+        aria-label={`Edit application for ${role.title} at ${role.companyName}`}
         onClick={() => setEditingId(application.id)}
       >
         <IconEdit size={17} aria-hidden="true" />
@@ -960,11 +1358,12 @@ function Applications({ toolbarLead }: { toolbarLead: ReactNode }) {
   }
 
   function stageDisplay(application: JobApplication) {
+    const role = applicationRole(application);
     const stage = currentJobStage(application);
     return (
       <span
         role="status"
-        aria-label={`Current stage for ${application.position.title} at ${application.position.company.name}`}
+        aria-label={`Current stage for ${role.title} at ${role.companyName}`}
       >
         {application.status === 'active' ? (
           stage
@@ -986,38 +1385,68 @@ function Applications({ toolbarLead }: { toolbarLead: ReactNode }) {
   const columns: ColumnDef<JobApplication>[] = [
     {
       id: 'details',
-      accessorFn: (a) => categoryRank(a.position),
+      accessorFn: (a) => categoryRank(applicationRole(a).category),
       // In the category filter's order: FAAMG first.
       sortDescFirst: false,
       header: 'Details',
-      cell: ({ row }) => (
-        <JobDetailsButton row={row} position={row.original.position} history />
-      ),
+      cell: ({ row }) => {
+        const role = applicationRole(row.original);
+        return (
+          <JobDetailsButton
+            row={row}
+            title={role.title}
+            category={role.category}
+            history
+          />
+        );
+      },
       enableColumnFilter: false,
       meta: { width: 4.5 },
     },
     {
       id: 'company',
-      accessorFn: (a) => a.position.company.name,
+      accessorFn: (a) => applicationRole(a).companyName,
       header: 'Company',
-      cell: ({ row }) => <CompanyLink position={row.original.position} />,
-      meta: { width: 12 },
+      cell: ({ row }) => (
+        <ApplicationCompanyLink role={applicationRole(row.original)} />
+      ),
+      meta: { width: 10 },
     },
-    { id: 'title', accessorFn: (a) => a.position.title, header: 'Job Title' },
+    {
+      id: 'title',
+      accessorFn: (a) => applicationRole(a).title,
+      header: 'Job Title',
+      cell: ({ row }) => {
+        const role = applicationRole(row.original);
+        return (
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate" title={role.title}>
+              {role.title}
+            </span>
+            {role.isCustom && (
+              <StatusBadge tone="muted" className="shrink-0">
+                Private
+              </StatusBadge>
+            )}
+          </div>
+        );
+      },
+    },
     {
       id: 'type',
-      accessorFn: (a) => a.position.jobType,
+      accessorFn: (a) => applicationRole(a).jobType,
       header: 'Job Type',
       cell: ({ row }) =>
-        jobTypes.find((t) => t.value === row.original.position.jobType)?.label,
-      meta: { width: 7, filterOptions: jobTypes },
+        jobTypes.find((t) => t.value === applicationRole(row.original).jobType)
+          ?.label,
+      meta: { width: 6, filterOptions: jobTypes },
     },
     {
       id: 'stage',
       accessorFn: currentJobStage,
       header: 'Current Stage',
       cell: ({ row }) => stageDisplay(row.original),
-      meta: { width: 14, wrap: true },
+      meta: { width: 11, wrap: true },
     },
     {
       id: 'date',
@@ -1027,7 +1456,7 @@ function Applications({ toolbarLead }: { toolbarLead: ReactNode }) {
         row.original.stages[0]
           ? formatCalendarDay(new Date(row.original.stages[0].date))
           : '—',
-      meta: { width: 7 },
+      meta: { width: 6.5 },
     },
     {
       id: 'edit',
@@ -1060,7 +1489,7 @@ function Applications({ toolbarLead }: { toolbarLead: ReactNode }) {
         emptyMessage={
           applications.data?.length
             ? 'Choose another status to view your other applications.'
-            : 'Mark a position as applied to start tracking it.'
+            : 'Mark a position as applied or add a private application to start tracking it.'
         }
         searchPlaceholder="Search your applications…"
         toolbarStart={
@@ -1078,29 +1507,38 @@ function Applications({ toolbarLead }: { toolbarLead: ReactNode }) {
         renderExpanded={({ original }) => (
           <ApplicationHistory application={original} />
         )}
-        renderCard={(row) => (
-          <div className="grid gap-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <JobDetailsButton
-                  row={row}
-                  position={row.original.position}
-                  history
-                />
-                <CompanyLink position={row.original.position} />
+        renderCard={(row) => {
+          const role = applicationRole(row.original);
+          return (
+            <div className="grid gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <JobDetailsButton
+                    row={row}
+                    title={role.title}
+                    category={role.category}
+                    history
+                  />
+                  <ApplicationCompanyLink role={role} />
+                </div>
+                {editButton(row.original)}
               </div>
-              {editButton(row.original)}
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-semibold">{role.title}</h3>
+                {role.isCustom && (
+                  <StatusBadge tone="muted">Private</StatusBadge>
+                )}
+              </div>
+              <p className="text-sm">{stageDisplay(row.original)}</p>
+              {row.getIsExpanded() && (
+                <ApplicationHistory
+                  application={row.original}
+                  showPositionTitle={false}
+                />
+              )}
             </div>
-            <h3 className="font-semibold">{row.original.position.title}</h3>
-            <p className="text-sm">{stageDisplay(row.original)}</p>
-            {row.getIsExpanded() && (
-              <ApplicationHistory
-                application={row.original}
-                showPositionTitle={false}
-              />
-            )}
-          </div>
-        )}
+          );
+        }}
       />
       {editing && (
         <JobApplicationForm
@@ -1121,6 +1559,7 @@ function ApplicationHistory({
 }) {
   const user = useJobsUser();
   const save = useJobActions(user?.id);
+  const role = applicationRole(application);
   const [stage, setStage] = useState<JobStage | 'new'>();
   const [remove, setRemove] = useState<JobStage | 'application'>();
   const appliedNotes = application.stages
@@ -1129,13 +1568,10 @@ function ApplicationHistory({
   return (
     <section
       className="grid min-w-0 max-w-[calc(100cqw-2rem)] gap-4 min-[56rem]:sticky min-[56rem]:left-4"
-      aria-label={`Application history for ${application.position.title}`}
+      aria-label={`Application history for ${role.title}`}
     >
-      <PositionOverview
-        position={application.position}
-        showTitle={showPositionTitle}
-      />
-      <PositionNotes notes={application.position.notes} />
+      <ApplicationOverview role={role} showTitle={showPositionTitle} />
+      <PositionNotes notes={role.notes} />
       <ol
         className="divide-y border-t border-border"
         aria-label="Application stages"
@@ -1204,6 +1640,7 @@ function ApplicationHistory({
           className="text-[color-mix(in_srgb,var(--destructive)_78%,var(--foreground))]"
           onClick={() => setRemove('application')}
         >
+          <IconTrash size={16} aria-hidden="true" />
           Remove Application
         </Button>
         <Button size="sm" onClick={() => setStage('new')}>
@@ -1221,12 +1658,17 @@ function ApplicationHistory({
       {remove && (
         <NamedConfirmation
           open
-          name={
-            remove === 'application' ? application.position.title : remove.title
+          name={remove === 'application' ? role.title : remove.title}
+          title={
+            remove === 'application'
+              ? `Remove application for ${role.companyName} (${role.title})?`
+              : `Remove stage “${remove.title}”?`
           }
           actionLabel={
             remove === 'application' ? 'Remove Application' : 'Remove Stage'
           }
+          confirmLabel="Confirm"
+          requireTyping={false}
           description={
             remove === 'application'
               ? 'This removes your application and all its private stage notes.'

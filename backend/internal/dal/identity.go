@@ -301,8 +301,11 @@ func applyIdentityChange(ctx context.Context, tx pgx.Tx, userID string, event ac
 		if _, err := tx.Exec(ctx, `UPDATE app.users SET account_state=$1,deleted_at=$2 WHERE id = $3`, "deleted", event.OccurredAt, userID); err != nil {
 			return err
 		}
-		// Shared positions survive account deletion; personal histories do not.
+		// Shared positions survive account deletion; personal histories and reports do not.
 		if _, err := tx.Exec(ctx, `DELETE FROM app.job_applications WHERE user_id=$1`, userID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM app.job_position_reports WHERE reporter_user_id=$1`, userID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM app.job_referrals WHERE user_id=$1`, userID); err != nil {

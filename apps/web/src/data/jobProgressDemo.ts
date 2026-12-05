@@ -48,7 +48,7 @@ export function demoPositionProgress(
   for (const own of applications) {
     reports.push(
       ...own
-        .filter((a) => a.shareProgress && a.position.id === positionId)
+        .filter((a) => a.shareProgress && a.position?.id === positionId)
         .map((a) => ({
           status: a.status,
           stages: a.stages.map((s) => s.title),

@@ -9,10 +9,12 @@ import {
 import type {
   JobApplication,
   JobCompany,
+  JobCustomApplicationInput,
   JobPosition,
   JobPositionInput,
   JobStage,
 } from '@/api/generated/models';
+import { LabelHint } from '@/components/Common';
 import { useJobsUser } from '@/components/JobsShell';
 import { JobCompanyField } from '@/components/JobCompanyField';
 import { JobStageNameField } from '@/components/JobStageFields';
@@ -87,7 +89,7 @@ function FormActions({
   onCancel: () => void;
 }) {
   return (
-    <div className="flex justify-end gap-2 pt-2">
+    <div className="flex justify-end gap-2 border-t pt-4">
       <Button
         type="button"
         variant="outline"
@@ -228,22 +230,24 @@ export function PositionForm({
             onChange={(v) => set('category', v as JobPositionInput['category'])}
           />
         </div>
-        <Field>
-          <FieldLabel htmlFor={`${prefix}-title`}>Job Title</FieldLabel>
-          <Input
-            id={`${prefix}-title`}
-            required
-            maxLength={300}
-            value={input.title}
-            onChange={(e) => set('title', e.target.value)}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor={`${prefix}-title`}>Job Title</FieldLabel>
+            <Input
+              id={`${prefix}-title`}
+              required
+              maxLength={300}
+              value={input.title}
+              onChange={(e) => set('title', e.target.value)}
+            />
+          </Field>
+          <JobSelect
+            label="Job Type"
+            value={input.jobType}
+            options={jobTypes}
+            onChange={(v) => set('jobType', v as JobPositionInput['jobType'])}
           />
-        </Field>
-        <JobSelect
-          label="Job Type"
-          value={input.jobType}
-          options={jobTypes}
-          onChange={(v) => set('jobType', v as JobPositionInput['jobType'])}
-        />
+        </div>
         <Field>
           <FieldLabel htmlFor={`${prefix}-url`}>Application Link</FieldLabel>
           <Input
@@ -258,7 +262,7 @@ export function PositionForm({
         </Field>
         <Field>
           <FieldLabel htmlFor={`${prefix}-locations`}>
-            Locations (One per Line)
+            Locations <LabelHint>one per line</LabelHint>
           </FieldLabel>
           <Textarea
             id={`${prefix}-locations`}
@@ -270,7 +274,7 @@ export function PositionForm({
         </Field>
         <Field>
           <FieldLabel htmlFor={`${prefix}-eligibility`}>
-            Eligibility Requirements (Optional)
+            Eligibility Requirements <LabelHint>optional</LabelHint>
           </FieldLabel>
           <Textarea
             id={`${prefix}-eligibility`}
@@ -282,7 +286,7 @@ export function PositionForm({
         </Field>
         <Field>
           <FieldLabel htmlFor={`${prefix}-notes`}>
-            Details (Public, Optional)
+            Position Notes <LabelHint>public, optional</LabelHint>
           </FieldLabel>
           <Textarea
             id={`${prefix}-notes`}
@@ -290,6 +294,136 @@ export function PositionForm({
             rows={3}
             value={input.notes}
             onChange={(e) => set('notes', e.target.value)}
+          />
+        </Field>
+      </JobForm>
+    </FormDialog>
+  );
+}
+
+export function CustomApplicationForm({ onClose }: { onClose: () => void }) {
+  const user = useJobsUser();
+  const save = useJobActions(user?.id);
+  const companies = useJobCompanies();
+  const prefix = useId();
+  const [companyName, setCompanyName] = useState('');
+  const [category, setCategory] =
+    useState<JobCustomApplicationInput['category']>('other');
+  const [categoryTouched, setCategoryTouched] = useState(false);
+  const [title, setTitle] = useState('');
+  const [jobType, setJobType] =
+    useState<JobCustomApplicationInput['jobType']>('intern');
+  const [date, setDate] = useState(() => localJobDate());
+  const [applicationUrl, setApplicationUrl] = useState('');
+  const [locations, setLocations] = useState('');
+  const [notes, setNotes] = useState('');
+  const matchedCompany = companies.data?.find(
+    (c) => c.name.toLowerCase() === companyName.trim().toLowerCase(),
+  );
+  const effectiveCategory =
+    !categoryTouched && matchedCompany ? matchedCompany.category : category;
+
+  return (
+    <FormDialog
+      title="Add Private Application"
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      contentClassName="max-h-[90svh] overflow-y-auto sm:max-w-2xl"
+    >
+      <JobForm
+        onClose={onClose}
+        label="Add Private Application"
+        onSave={() =>
+          save('/me/job-applications/custom', 'POST', {
+            companyName,
+            category: effectiveCategory,
+            title,
+            jobType,
+            date,
+            applicationUrl: applicationUrl.trim(),
+            locations: locations
+              .split('\n')
+              .map((v) => v.trim())
+              .filter(Boolean),
+            notes,
+          } satisfies JobCustomApplicationInput)
+        }
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <JobCompanyField
+            value={companyName}
+            onChange={setCompanyName}
+            createLabel="use"
+          />
+          <JobSelect
+            label="Company Category"
+            value={effectiveCategory}
+            options={jobCategories}
+            onChange={(value) => {
+              setCategoryTouched(true);
+              setCategory(value as JobCustomApplicationInput['category']);
+            }}
+          />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor={`${prefix}-title`}>Job Title</FieldLabel>
+            <Input
+              id={`${prefix}-title`}
+              required
+              maxLength={300}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </Field>
+          <JobSelect
+            label="Job Type"
+            value={jobType}
+            options={jobTypes}
+            onChange={(value) =>
+              setJobType(value as JobCustomApplicationInput['jobType'])
+            }
+          />
+        </div>
+        <div className="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_10.5rem]">
+          <Field>
+            <FieldLabel htmlFor={`${prefix}-url`}>
+              Application Link <LabelHint>optional</LabelHint>
+            </FieldLabel>
+            <Input
+              id={`${prefix}-url`}
+              type="url"
+              maxLength={2048}
+              placeholder="https://"
+              value={applicationUrl}
+              onChange={(e) => setApplicationUrl(e.target.value)}
+            />
+          </Field>
+          <AppDatePicker label="Applied Date" value={date} onChange={setDate} />
+        </div>
+        <Field>
+          <FieldLabel htmlFor={`${prefix}-locations`}>
+            Locations <LabelHint>optional, one per line</LabelHint>
+          </FieldLabel>
+          <Textarea
+            id={`${prefix}-locations`}
+            rows={2}
+            value={locations}
+            onChange={(e) => setLocations(e.target.value)}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${prefix}-notes`}>
+            Position Notes <LabelHint>optional</LabelHint>
+          </FieldLabel>
+          <Textarea
+            id={`${prefix}-notes`}
+            maxLength={10000}
+            rows={3}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
           />
         </Field>
       </JobForm>
@@ -356,8 +490,8 @@ export function StageForm({
   const user = useJobsUser();
   const save = useJobActions(user?.id);
   const progress = useJobPositionProgress(
-    application.position.id,
-    !stage?.initial,
+    application.position?.id,
+    Boolean(application.position && !stage?.initial),
   );
   const id = useId();
   const [title, setTitle] = useState(stage?.title ?? '');
@@ -391,7 +525,7 @@ export function StageForm({
               onChange={setTitle}
               reported={progress.data?.suggestions ?? []}
             />
-            {application.shareProgress && (
+            {application.position && application.shareProgress && (
               <p className="text-sm text-muted-foreground">
                 This stage name is public while sharing is on.
               </p>

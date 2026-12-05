@@ -6,6 +6,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import type { JobApplicationStatus } from './jobApplicationStatus';
+import type { JobCustomPosition } from './jobCustomPosition';
 import type { JobStageEditInput } from './jobStageEditInput';
 
 export interface JobApplicationEditInput {
@@ -13,6 +14,7 @@ export interface JobApplicationEditInput {
   date: string;
   /** Share stage names and progress counts for this position. */
   shareProgress?: boolean;
+  customPosition?: JobCustomPosition;
   /**
    * @minItems 1
    * @maxItems 200

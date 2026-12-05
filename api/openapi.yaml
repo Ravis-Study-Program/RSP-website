@@ -3106,7 +3106,79 @@ paths:
                 },
             },
         },
+      'delete':
+        {
+          'operationId': 'deleteJobPosition',
+          'tags': ['Jobs'],
+          'description': 'Remove a bad shared listing and preserve any tracked member applications privately as custom roles.',
+          'parameters':
+            [
+              {
+                'name': 'id',
+                'in': 'path',
+                'required': true,
+                'schema': { 'type': 'string', 'format': 'uuid' },
+              },
+            ],
+          'responses':
+            {
+              '204': { 'description': 'Position deleted' },
+              'default': { '$ref': '#/components/responses/Error' },
+            },
+        },
     }
+  /jobs/positions/{id}/report:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: reportJobPosition
+      tags: [Jobs]
+      description: Set or update the signed-in member's open report on a position.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobPositionReportInput'
+      responses:
+        '204': { description: Report saved }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteJobPositionReport
+      tags: [Jobs]
+      description: Withdraw the signed-in member's open report on a position.
+      responses:
+        '204': { description: Report withdrawn }
+        default: { $ref: '#/components/responses/Error' }
+  /jobs/positions/{id}/reports/clear:
+    post:
+      operationId: clearJobPositionReports
+      tags: [Jobs]
+      description: Clear open reports on a position (Jobs staff with recent MFA).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Reports cleared }
+        default: { $ref: '#/components/responses/Error' }
+  /me/job-reports:
+    get:
+      operationId: listMyJobReports
+      tags: [Jobs]
+      description: The signed-in member's open position reports.
+      responses:
+        '200':
+          description: Open reports
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobUserPositionReportList'
+        default: { $ref: '#/components/responses/Error' }
   /jobs/positions/{id}/progress:
     get:
       operationId: getJobPositionProgress
@@ -3251,6 +3323,25 @@ paths:
             },
         },
     }
+  /me/job-applications/custom:
+    post:
+      operationId: createCustomJobApplication
+      tags: [Jobs]
+      description: Create a private custom role application visible only to the signed-in owner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobCustomApplicationInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobApplicationCreated'
+        default: { $ref: '#/components/responses/Error' }
   /me/job-applications/{id}:
     {
       'put':
@@ -3697,6 +3788,72 @@ components:
             'category': { '$ref': '#/components/schemas/JobCategory' },
           },
       }
+    JobReportCounts:
+      type: object
+      required: [badJob, duplicate, closed]
+      properties:
+        badJob: { type: integer, minimum: 0 }
+        duplicate: { type: integer, minimum: 0 }
+        closed: { type: integer, minimum: 0 }
+    JobPositionReportReason:
+      type: string
+      enum: [bad_job, duplicate, closed]
+    JobPositionReportInput:
+      type: object
+      required: [reason]
+      properties:
+        reason: { $ref: '#/components/schemas/JobPositionReportReason' }
+    JobUserPositionReport:
+      type: object
+      required: [positionId, reason]
+      properties:
+        positionId: { type: string, format: uuid }
+        reason: { $ref: '#/components/schemas/JobPositionReportReason' }
+    JobUserPositionReportList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/JobUserPositionReport' }
+    JobCustomPosition:
+      type: object
+      required:
+        [
+          companyName,
+          category,
+          title,
+          jobType,
+          applicationUrl,
+          locations,
+          notes,
+        ]
+      properties:
+        companyName: { type: string, minLength: 1, maxLength: 120 }
+        category: { $ref: '#/components/schemas/JobCategory' }
+        title: { type: string, minLength: 1, maxLength: 300 }
+        jobType: { $ref: '#/components/schemas/JobType' }
+        applicationUrl: { type: string, maxLength: 2048 }
+        locations:
+          type: array
+          maxItems: 20
+          items: { type: string, maxLength: 200 }
+        notes: { type: string, maxLength: 10000 }
+    JobCustomApplicationInput:
+      type: object
+      required: [companyName, category, title, jobType, date]
+      properties:
+        companyName: { type: string, minLength: 1, maxLength: 120 }
+        category: { $ref: '#/components/schemas/JobCategory' }
+        title: { type: string, minLength: 1, maxLength: 300 }
+        jobType: { $ref: '#/components/schemas/JobType' }
+        applicationUrl: { type: string, maxLength: 2048 }
+        locations:
+          type: array
+          maxItems: 20
+          items: { type: string, maxLength: 200 }
+        notes: { type: string, maxLength: 10000 }
+        date: { type: string, format: date }
     JobPosition:
       {
         'type': 'object',
@@ -3712,6 +3869,7 @@ components:
             'notes',
             'status',
             'createdAt',
+            'reportCounts',
           ],
         'properties':
           {
@@ -3725,6 +3883,7 @@ components:
             'notes': { 'type': 'string' },
             'status': { '$ref': '#/components/schemas/JobListingStatus' },
             'createdAt': { 'type': 'string', 'format': 'date-time' },
+            'reportCounts': { '$ref': '#/components/schemas/JobReportCounts' },
           },
       }
     JobPositionInput:
@@ -3807,6 +3966,8 @@ components:
         shareProgress:
           type: boolean
           description: Share stage names and progress counts for this position.
+        customPosition:
+          $ref: '#/components/schemas/JobCustomPosition'
         stages:
           type: array
           minItems: 1
@@ -3848,13 +4009,15 @@ components:
     JobApplication:
       {
         'type': 'object',
-        'required': ['id', 'status', 'position', 'stages', 'shareProgress'],
+        'required': ['id', 'status', 'stages', 'shareProgress'],
         'properties':
           {
             'id': { 'type': 'string', 'format': 'uuid' },
             'status': { '$ref': '#/components/schemas/JobApplicationStatus' },
             'shareProgress': { 'type': 'boolean' },
             'position': { '$ref': '#/components/schemas/JobPosition' },
+            'customPosition':
+              { '$ref': '#/components/schemas/JobCustomPosition' },
             'stages':
               {
                 'type': 'array',

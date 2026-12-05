@@ -6,6 +6,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import type { JobApplicationStatus } from './jobApplicationStatus';
+import type { JobCustomPosition } from './jobCustomPosition';
 import type { JobPosition } from './jobPosition';
 import type { JobStage } from './jobStage';
 
@@ -13,6 +14,7 @@ export interface JobApplication {
   id: string;
   status: JobApplicationStatus;
   shareProgress: boolean;
-  position: JobPosition;
+  position?: JobPosition;
+  customPosition?: JobCustomPosition;
   stages: JobStage[];
 }

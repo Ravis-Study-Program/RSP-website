@@ -13,9 +13,11 @@ import {
 export function JobCompanyField({
   value,
   onChange,
+  createLabel = 'add',
 }: {
   value: string;
   onChange: (name: string) => void;
+  createLabel?: 'add' | 'use';
 }) {
   const id = useId();
   const companies = useJobCompanies();
@@ -49,7 +51,11 @@ export function JobCompanyField({
           required
           maxLength={120}
           className="w-full"
-          placeholder="Search or add a company…"
+          placeholder={
+            createLabel === 'use'
+              ? 'Search or enter a company…'
+              : 'Search or add a company…'
+          }
         />
         <ComboboxContent>
           <ComboboxEmpty>
@@ -57,13 +63,17 @@ export function JobCompanyField({
               ? 'Loading companies…'
               : companies.isError
                 ? 'Suggestions unavailable. You can still enter a company.'
-                : 'Type a company name to add it.'}
+                : createLabel === 'use'
+                  ? 'Type any company name.'
+                  : 'Type a company name to add it.'}
           </ComboboxEmpty>
           <ComboboxList aria-label="Companies">
             {(option: string) => (
               <ComboboxItem key={option} value={option}>
                 <span className="min-w-0 break-words">
-                  {option === newName ? `Add “${option}”` : option}
+                  {option === newName
+                    ? `${createLabel === 'use' ? 'Use' : 'Add'} “${option}”`
+                    : option}
                 </span>
               </ComboboxItem>
             )}
