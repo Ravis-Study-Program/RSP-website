@@ -109,11 +109,23 @@ export function ProfilePage() {
       : undefined
     : (publicProfile.data ?? undefined);
   const participation = useUserParticipation(person?.id, hasProgramAccess);
+  // The student level from the most recent season that recorded one.
+  const studentLevel = [...(participation.data?.items ?? [])]
+    .sort((left, right) => right.startAt.localeCompare(left.startAt))
+    .find(
+      (entry) => entry.lastStudentLevel !== 'not_applicable',
+    )?.lastStudentLevel;
   // Profiles always show all-time activity.
   const summary = useActivitySummary(hasProgramAccess ? person?.id : undefined);
   const showProgramDetails = !isSelf || hasProgramAccess;
+  const isBeginnerStudent =
+    Boolean(person?.roles.includes('student')) &&
+    !person?.roles.includes('graduate') &&
+    studentLevel === 'beginner';
   const showActivityChart =
     showProgramDetails &&
+    !participation.isLoading &&
+    !isBeginnerStudent &&
     Boolean(
       person?.roles.some((role) => role === 'student' || role === 'graduate'),
     );
@@ -166,12 +178,6 @@ export function ProfilePage() {
     );
 
   const displayName = savedName ?? person.name;
-  // The student level from the most recent season that recorded one.
-  const studentLevel = [...(participation.data?.items ?? [])]
-    .sort((left, right) => right.startAt.localeCompare(left.startAt))
-    .find(
-      (entry) => entry.lastStudentLevel !== 'not_applicable',
-    )?.lastStudentLevel;
   const seasonsTaken = [
     ...new Map(
       [...(participation.data?.items ?? [])]
