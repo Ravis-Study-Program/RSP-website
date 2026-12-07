@@ -96,6 +96,7 @@ services:
       API_RATE_LIMIT_WRITE_PER_MINUTE: ${API_RATE_LIMIT_WRITE_PER_MINUTE:-}
       API_RATE_LIMIT_SENSITIVE_PER_MINUTE: ${API_RATE_LIMIT_SENSITIVE_PER_MINUTE:-}
       IDENTITY_SERVICE_TOKEN: ${IDENTITY_SERVICE_TOKEN:-rsp-local-identity-service-token-change-me}
+      EXPERIMENTAL_MONDAY_LATE_LOCK: ${EXPERIMENTAL_MONDAY_LATE_LOCK:-false}
       # Air applies new migrations before each rebuild (deploy/dev/air-api.toml).
       GOOSE_DBSTRING: postgresql://rsp_migration:${MIGRATION_DB_PASSWORD:-rsp-local-migration-database-password}@postgres:5432/${POSTGRES_DB:-rsp}?sslmode=disable
     volumes:
@@ -195,6 +196,7 @@ services:
     environment:
       VITE_USE_DEMO_DATA: ${VITE_USE_DEMO_DATA:-false}
       VITE_SHOW_SIDEBAR_SIGN_OUT: ${VITE_SHOW_SIDEBAR_SIGN_OUT:-false}
+      VITE_EXPERIMENTAL_MONDAY_LATE_LOCK: ${EXPERIMENTAL_MONDAY_LATE_LOCK:-false}
     volumes:
       - ./apps/web/src:/workspace/apps/web/src
       - ./apps/web/public:/workspace/apps/web/public

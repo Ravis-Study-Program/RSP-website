@@ -96,6 +96,7 @@ services:
       API_RATE_LIMIT_WRITE_PER_MINUTE: ${API_RATE_LIMIT_WRITE_PER_MINUTE:-}
       API_RATE_LIMIT_SENSITIVE_PER_MINUTE: ${API_RATE_LIMIT_SENSITIVE_PER_MINUTE:-}
       IDENTITY_SERVICE_TOKEN: ${IDENTITY_SERVICE_TOKEN}
+      EXPERIMENTAL_MONDAY_LATE_LOCK: ${EXPERIMENTAL_MONDAY_LATE_LOCK:-false}
     depends_on:
       migrate-app:
         condition: service_completed_successfully
@@ -171,6 +172,9 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
       target: runtime
+      args:
+        # The web build bakes this in; keep it in step with the API's.
+        VITE_EXPERIMENTAL_MONDAY_LATE_LOCK: ${EXPERIMENTAL_MONDAY_LATE_LOCK:-false}
     restart: unless-stopped
     depends_on:
       auth:

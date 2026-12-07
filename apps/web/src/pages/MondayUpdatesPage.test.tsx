@@ -32,6 +32,7 @@ import {
   useSeasonWeeks,
 } from '@/api/queries';
 import { MondayUpdatesPage } from '@/pages/MondayUpdatesPage';
+import { formatDateTime } from '@/utils';
 import type { CurrentUser, Person } from '@/types';
 
 vi.mock('@/api/client', () => ({ apiRequest: vi.fn() }));
@@ -234,7 +235,12 @@ function renderPage() {
   );
 }
 
+afterEach(() => vi.unstubAllEnvs());
+
 beforeEach(() => {
+  // Locking late weeks is experimental and off by default; most of these
+  // tests cover it on, and 'keeps a missed week open...' the default.
+  vi.stubEnv('VITE_EXPERIMENTAL_MONDAY_LATE_LOCK', 'true');
   vi.mocked(apiRequest).mockReset();
   vi.mocked(apiRequest).mockResolvedValue({});
   vi.mocked(useSeasons).mockReturnValue(
@@ -380,7 +386,7 @@ describe('student Monday Updates', () => {
     const table = screen.getByRole('table');
     const [, weekRow, earlierRow] = within(table).getAllByRole('row');
     expect(within(weekRow).getByText('Week 2')).toBeInTheDocument();
-    expect(within(weekRow).getByText('Not submitted')).toBeInTheDocument();
+    expect(within(weekRow).getByText('Pending')).toBeInTheDocument();
     expect(within(earlierRow).getByText('Submitted')).toBeInTheDocument();
 
     // A posted update expands to the same summary mentors see, not the
@@ -613,6 +619,13 @@ describe('mentor Monday Updates', () => {
     expect(
       within(table).queryByRole('columnheader', { name: 'Week' }),
     ).not.toBeInTheDocument();
+    // Each row shows when the student first posted their update.
+    expect(
+      within(table).getByRole('columnheader', { name: 'Submitted' }),
+    ).toBeInTheDocument();
+    expect(
+      within(firstRow).getByText(formatDateTime('2026-10-05T02:00:00Z')),
+    ).toBeInTheDocument();
     // The week picker sits in the toolbar.
     expect(
       screen.getByRole('combobox', { name: 'Program week' }),
@@ -654,7 +667,7 @@ describe('mentor Monday Updates', () => {
       within(firstRow).getByRole('button', { name: /^More actions for/ }),
     );
     await user.click(
-      await screen.findByRole('menuitem', { name: 'Edit Notes' }),
+      await screen.findByRole('menuitem', { name: 'Edit Mark and Comment' }),
     );
     const dialog = await screen.findByRole('dialog');
     const markField = within(dialog).getByRole('combobox', {
@@ -787,7 +800,11 @@ describe('reviewer Monday Updates', () => {
     expect(within(table).getByText('Solid progress.')).toBeInTheDocument();
     expect(within(table).getByText('No update this week.')).toBeInTheDocument();
     // Due today, the unposted week is not yet overdue.
-    expect(within(table).getByText('Not submitted')).toBeInTheDocument();
+    expect(within(table).getByText('Pending')).toBeInTheDocument();
+    // The posted week shows when it was submitted.
+    expect(
+      within(table).getByText(formatDateTime('2026-11-08T22:00:00Z')),
+    ).toBeInTheDocument();
     // Counts turn green against each student's own targets: 2 Easy meets
     // theirs of 2, while 2 mocks fall short of 3.
     expect(within(table).getByLabelText('2 Easy, target met')).toHaveClass(
@@ -796,6 +813,91 @@ describe('reviewer Monday Updates', () => {
     expect(
       within(table).getByTitle('Target: 3 mock interviews'),
     ).not.toHaveClass('text-success');
+  });
+});
+
+describe('kicked students', () => {
+  it('owe no update: Kicked, not overdue, and not counted as missing', () => {
+    vi.mocked(useCurrentUser).mockReturnValue(
+      queryResult<ReturnType<typeof useCurrentUser>>(
+        userWith({
+          id: 'coordinator-1',
+          seasonRoles: [
+            {
+              seasonId: 'season-1',
+              seasonSlug: 'season-one',
+              role: 'coordinator',
+              state: 'active',
+            },
+          ],
+        }),
+      ),
+    );
+    const student = {
+      studentLevel: 'beginner' as const,
+      targets: { hours: 30, easy: 3, medium: 5, hard: 2, mocks: 4 },
+      editedAt: null,
+      leetcodeCounts: { easy: 0, medium: 0, hard: 0 },
+      mockCount: 0,
+      commentHtml: null,
+    };
+    vi.mocked(useMondayMentorReports).mockReturnValue(
+      queryResult<ReturnType<typeof useMondayMentorReports>>([
+        {
+          mentor: {
+            id: 'mentor-1',
+            slug: 'mentor-one',
+            name: 'Mentor One',
+            avatarUrl: null,
+          },
+          startDate: range.startDate,
+          endDate: range.endDate,
+          students: [
+            {
+              ...student,
+              student: { ...studentIdentity, avatarUrl: null },
+              kickedAt: null,
+              updateId: 'update-1',
+              postedAt: '2026-11-08T22:00:00Z',
+              hours: 30,
+              mark: 'on_track',
+            },
+            {
+              ...student,
+              student: {
+                id: 'student-2',
+                slug: 'zara-khan',
+                name: 'Zara Khan',
+                avatarUrl: null,
+              },
+              kickedAt: '2026-11-10T00:00:00Z',
+              updateId: null,
+              postedAt: null,
+              hours: null,
+              mark: null,
+            },
+          ],
+        },
+      ]),
+    );
+
+    renderPage();
+    const table = screen.getByRole('table');
+    const row = within(table).getAllByRole('row')[1];
+    // Only one student owed an update, and they posted it; the kicked
+    // student still counts towards the marks their mentor gives.
+    const [marked, posted, late] = within(row).getAllByRole('cell').slice(2, 5);
+    expect(marked).toHaveTextContent('1 of 2');
+    expect(posted).toHaveTextContent('1 of 1');
+    expect(late).toHaveTextContent('0');
+    fireEvent.click(
+      within(row).getByRole('button', {
+        name: 'Show students for Mentor One',
+      }),
+    );
+    expect(within(table).getByText('Kicked')).toBeInTheDocument();
+    expect(within(table).queryByText('Overdue')).not.toBeInTheDocument();
+    expect(within(table).queryByText('Pending')).not.toBeInTheDocument();
   });
 });
 
@@ -993,7 +1095,7 @@ describe('fixed weekly submissions', () => {
     expect(within(table).queryByText('Week 3')).not.toBeInTheDocument();
     // The latest week is still due; the earlier missed one is overdue.
     const [, latestRow, missedRow] = within(table).getAllByRole('row');
-    expect(within(latestRow).getByText('Not submitted')).toBeInTheDocument();
+    expect(within(latestRow).getByText('Pending')).toBeInTheDocument();
     expect(within(missedRow).getByText('Overdue')).toBeInTheDocument();
     // Locked: the student asks for an unlock, with a reason.
     await user.click(
@@ -1052,6 +1154,44 @@ describe('fixed weekly submissions', () => {
       endDate: '2025-01-12',
       contentHtml: '',
     });
+  });
+  it('keeps a missed week open when the late lock is off', async () => {
+    vi.stubEnv('VITE_EXPERIMENTAL_MONDAY_LATE_LOCK', 'false');
+    vi.mocked(useSeasonWeeks).mockReturnValue(
+      queryResult<ReturnType<typeof useSeasonWeeks>>({
+        items: [
+          {
+            ...week,
+            id: 'late',
+            number: 1,
+            startAt: '2025-01-06T00:00:00+10:30',
+            endAt: '2025-01-12T23:59:59+10:30',
+          },
+          { ...week, number: 2 },
+        ],
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    // No unlocks are fetched, and the overdue week has no lock beside it.
+    expect(vi.mocked(useMondayUpdateUnlocks)).toHaveBeenLastCalledWith(
+      undefined,
+    );
+    expect(
+      screen.queryByRole('button', { name: /^Locked/ }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: 'More actions for Week 1' }),
+    );
+    expect(
+      screen.queryByRole('menuitem', { name: 'Request Unlock' }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Write Update' }),
+    );
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'This week is past its due date, so it will be marked late.',
+    );
   });
   it('keeps closed seasons read-only', () => {
     vi.mocked(useSeasons).mockReturnValue(

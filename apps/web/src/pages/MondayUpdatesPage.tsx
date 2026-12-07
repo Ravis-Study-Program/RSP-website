@@ -95,6 +95,7 @@ import {
 import { cn } from '@/lib/utils';
 import { RichTextContent } from '@/components/RichTextContent';
 import {
+  mondayLateLockEnabled,
   pastDue,
   updateStatusTones,
   weekStatus,
@@ -274,8 +275,10 @@ export function MondayUpdatesPage() {
     experience === 'mentor'
       ? reports.data?.find((report) => report.mentor.id === actor?.id)
       : undefined;
+  // Locking late weeks is experimental; off, there is nothing to unlock.
+  const lateLock = mondayLateLockEnabled();
   const unlocks = useMondayUpdateUnlocks(
-    experience === 'student' || experience === 'mentor'
+    lateLock && (experience === 'student' || experience === 'mentor')
       ? season?.id
       : undefined,
   );
@@ -315,7 +318,8 @@ export function MondayUpdatesPage() {
   );
   const updateFor = (week: MondayUpdateRange) =>
     ownUpdates.find((update) => sameUpdateWeek(update, week));
-  // A week past its due date is locked unless a mentor unlocked it.
+  // With the late lock on, a week past its due date is locked unless a
+  // mentor unlocked it.
   const unlockFor = (studentId: string, week: MondayUpdateRange) =>
     (unlocks.data ?? []).find(
       (item) =>
@@ -324,7 +328,9 @@ export function MondayUpdatesPage() {
         item.state !== 'declined',
     );
   const lockedFor = (studentId: string, week: MondayUpdateRange) =>
-    pastDue(week) && unlockFor(studentId, week)?.state !== 'approved';
+    lateLock &&
+    pastDue(week) &&
+    unlockFor(studentId, week)?.state !== 'approved';
   // Updates belong to program weeks: one row per started week (the current
   // one included), newest
   // first, with its update if there is one.
@@ -485,7 +491,10 @@ export function MondayUpdatesPage() {
                 weekNumber: missedWeek.number,
                 range: missedWeek,
                 status: weekStatus(missedWeek, undefined, kickedAt(studentId)),
-                locked: lockedFor(studentId, missedWeek),
+                // A kicked student owes no update, so there is nothing to
+                // unlock.
+                locked:
+                  !kickedAt(studentId) && lockedFor(studentId, missedWeek),
                 unlock: unlockFor(studentId, missedWeek),
                 weekMark: (() => {
                   const student = ownReport?.students.find(
@@ -611,16 +620,20 @@ export function MondayUpdatesPage() {
               void Promise.all([updates.refetch(), mentorships.refetch()])
             }
           />
-          <UnlockRequestsTable
-            seasonId={season.id}
-            requests={(unlocks.data ?? []).filter(
-              (item) =>
-                item.state === 'pending' && menteeIds.includes(item.student.id),
-            )}
-            weekNumberOf={(request) =>
-              programWeeks.find((week) => sameUpdateWeek(request, week))?.number
-            }
-          />
+          {lateLock ? (
+            <UnlockRequestsTable
+              seasonId={season.id}
+              requests={(unlocks.data ?? []).filter(
+                (item) =>
+                  item.state === 'pending' &&
+                  menteeIds.includes(item.student.id),
+              )}
+              weekNumberOf={(request) =>
+                programWeeks.find((week) => sameUpdateWeek(request, week))
+                  ?.number
+              }
+            />
+          ) : null}
         </div>
       ) : (
         <MentorReportsTable
@@ -814,12 +827,11 @@ function StudentUpdateTableBody({
       id: 'status',
       header: 'Status',
       meta: {
-        // Fits the longest pair: Submitted (Late) beside Unlock requested.
-        width: 17.5,
+        width: statusColumnWidth(),
         filterOptions: [
           { label: 'Submitted', value: 'Submitted' },
-          { label: 'Submitted (Late)', value: 'Submitted (Late)' },
-          { label: 'Not submitted', value: 'Not submitted' },
+          { label: 'Late', value: 'Late' },
+          { label: 'Pending', value: 'Pending' },
           { label: 'Overdue', value: 'Overdue' },
         ],
       },
@@ -872,7 +884,7 @@ function StudentUpdateTableBody({
     {
       id: 'lastUpdated',
       header: 'Last Updated',
-      meta: { width: 10 },
+      meta: { width: 8.5 },
       accessorFn: (row) =>
         row.update ? (row.update.editedAt ?? row.update.createdAt) : '',
       enableColumnFilter: false,
@@ -962,8 +974,8 @@ function StudentUpdateRowActions({
 }) {
   const queryClient = useQueryClient();
   const { update, range, weekNumber, locked, unlock } = row.original;
-  // Past its due date a week is locked: the student asks their mentor to
-  // unlock it before writing or changing it.
+  // With the late lock on, a week past its due date is locked: the student
+  // asks their mentor to unlock it before writing or changing it.
   const canWrite = canPost && !update && !locked;
   const canChange = canPost && Boolean(update) && !locked;
   const canRequest = canPost && locked && !unlock;
@@ -1251,9 +1263,13 @@ function MondayUpdateForm({
     >
       {pastDue(range) ? (
         <InlineNotice tone="warning">
-          {existing
-            ? 'Your mentor unlocked this late week. Saving this edit marks it late.'
-            : 'Your mentor unlocked this late week, so it will be marked late.'}
+          {mondayLateLockEnabled()
+            ? existing
+              ? 'Your mentor unlocked this late week. Saving this edit marks it late.'
+              : 'Your mentor unlocked this late week, so it will be marked late.'
+            : existing
+              ? 'This week is past its due date. Saving this edit marks it late.'
+              : 'This week is past its due date, so it will be marked late.'}
         </InlineNotice>
       ) : null}
       {error ? (
@@ -1470,6 +1486,15 @@ function WeekSelect({
       </SelectContent>
     </Select>
   );
+}
+
+/**
+ * The Status column fits its longest badge, Submitted, and with the
+ * experimental late lock on, Unlock requested beside it, so the tables stay
+ * within the page.
+ */
+function statusColumnWidth() {
+  return mondayLateLockEnabled() ? 14 : 7;
 }
 
 /** A week's status, with its unlock request or unlock beside it. */
@@ -1741,13 +1766,27 @@ function MentorUpdateTable({
       id: 'status',
       header: 'Status',
       meta: {
-        // Fits the longest pair: Submitted (Late) beside Unlock requested.
-        width: 17.5,
+        width: statusColumnWidth(),
         filterOptions: optionsOf(rows.map((row) => row.status)),
       },
       accessorFn: (row) => row.status,
       filterFn: 'equalsString',
       cell: ({ row }) => <UpdateStatus row={row.original} />,
+    },
+    {
+      id: 'submitted',
+      header: 'Submitted',
+      // Fits a date and time, like Last Updated.
+      meta: { width: 8.5 },
+      // When the student first posted the update, not when they last edited it.
+      accessorFn: (row) => row.update?.createdAt ?? '',
+      enableColumnFilter: false,
+      cell: ({ row }) =>
+        row.original.update ? (
+          formatDateTime(row.original.update.createdAt)
+        ) : (
+          <Dash />
+        ),
     },
     {
       id: 'hours',
@@ -2014,7 +2053,7 @@ function MentorUpdateRowActions({
           ) : null}
           {update || row.original.weekNumber ? (
             <DropdownMenuItem onClick={() => setOpen(true)}>
-              <IconEdit size={17} aria-hidden="true" /> Edit Notes
+              <IconEdit size={17} aria-hidden="true" /> Edit Mark and Comment
             </DropdownMenuItem>
           ) : null}
           {canUnlock ? (
@@ -2330,7 +2369,7 @@ function MarkDialog({
   };
   return (
     <FormDialog
-      title={`Edit Notes · ${update.student.name}`}
+      title={`Edit Mark and Comment · ${update.student.name}`}
       description={label}
       open
       onOpenChange={(next) => {
@@ -2501,8 +2540,14 @@ function MentorReportsTable({
       meta: { width: 6 },
       accessorFn: (report) =>
         report.students.filter((student) => student.postedAt).length,
+      // A student kicked with nothing posted no longer owes an update, so
+      // they are not counted as missing one.
       cell: ({ row, getValue }) =>
-        `${getValue()} of ${row.original.students.length}`,
+        `${getValue()} of ${
+          row.original.students.filter(
+            (student) => statusOf(student) !== 'Kicked',
+          ).length
+        }`,
     },
     {
       id: 'late',
@@ -2511,7 +2556,7 @@ function MentorReportsTable({
       accessorFn: (report) =>
         report.students.filter((student) => {
           const status = statusOf(student);
-          return status === 'Submitted (Late)' || status === 'Overdue';
+          return status === 'Late' || status === 'Overdue';
         }).length,
     },
     {
@@ -2527,7 +2572,7 @@ function MentorReportsTable({
   // can run long, along the bottom of the row. Headings show on wide
   // screens; stacked rows label each cell instead.
   const studentRowClass =
-    'grid gap-3 p-4 min-[56rem]:grid-cols-[minmax(0,1.4fr)_repeat(6,minmax(0,1fr))] min-[56rem]:gap-x-4';
+    'grid gap-3 p-4 min-[56rem]:grid-cols-[minmax(0,1.4fr)_repeat(7,minmax(0,1fr))] min-[56rem]:gap-x-4';
   const cellClass =
     'grid content-start gap-1 min-[56rem]:border-l min-[56rem]:pl-4';
   // Sub-table headings match the table's own column headings.
@@ -2549,6 +2594,7 @@ function MentorReportsTable({
           <h2 className={headingClass}>Student</h2>
           <h2 className={cn(headingClass, 'pl-4')}>Level</h2>
           <h2 className={cn(headingClass, 'pl-4')}>Status</h2>
+          <h2 className={cn(headingClass, 'pl-4')}>Submitted</h2>
           <h2 className={cn(headingClass, 'pl-4')}>Hours</h2>
           <h2 className={cn(headingClass, 'pl-4')}>LeetCodes</h2>
           <h2 className={cn(headingClass, 'pl-4')}>Mocks</h2>
@@ -2586,6 +2632,14 @@ function MentorReportsTable({
                         {status}
                       </StatusBadge>
                     </span>
+                  ) : (
+                    <Dash />
+                  )}
+                </div>
+                <div className={cn(cellClass, 'tabular-nums')}>
+                  <h3 className={cellHeadingClass}>Submitted</h3>
+                  {student.postedAt ? (
+                    formatDateTime(student.postedAt)
                   ) : (
                     <Dash />
                   )}

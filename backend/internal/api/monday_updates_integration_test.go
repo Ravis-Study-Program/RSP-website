@@ -94,6 +94,9 @@ func mondayUpdateHandler(db *dal.Store, actors map[string]authz.Actor) http.Hand
 		}),
 		PublicOrigin: "https://rsp.test",
 		CursorSecret: []byte("0123456789abcdef"),
+		// The late lock is experimental and off by default; these tests cover
+		// it, and TestMondayUpdateLateLockOff the default.
+		MondayLateLock: true,
 	}).Handler()
 }
 
@@ -592,6 +595,30 @@ func pinMondayNow(t *testing.T, date string) {
 	previous := mondayNow
 	mondayNow = func() time.Time { return day.Add(12 * time.Hour) }
 	t.Cleanup(func() { mondayNow = previous })
+}
+
+func TestMondayUpdateLateLockOff(t *testing.T) {
+	fixture := newMondayUpdateFixture(t)
+	handler := New(Config{
+		DB: fixture.db,
+		Authenticator: AuthenticatorFunc(func(context.Context, string) (authz.Actor, error) {
+			return mondayActor(mondayCohortID, authz.Enrollment{SeasonID: seasonID, Role: authz.Student, State: authz.Active}), nil
+		}),
+		PublicOrigin: "https://rsp.test",
+		CursorSecret: []byte("0123456789abcdef"),
+	}).Handler()
+	unlocksPath := "/api/v2/seasons/" + seasonID + "/monday-update-unlocks"
+	week := `"startDate":"` + mondayTestDate(-6) + `","endDate":"` + mondayTestDate(0) + `"`
+	// Without the experimental lock, a week past its due date stays open.
+	pinMondayNow(t, mondayTestDate(2))
+	response := testRequest(t, handler, http.MethodPost, mondayUpdatesPath(), "cohort", `{`+week+`,"contentHtml":"","hours":10}`)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("late post status=%d body=%s", response.Code, response.Body)
+	}
+	// With nothing locked, there is nothing to unlock.
+	if response = testRequest(t, handler, http.MethodPost, unlocksPath, "cohort", `{`+week+`,"reason":"I was sick."}`); response.Code != http.StatusNotFound {
+		t.Fatalf("unlock request status=%d body=%s", response.Code, response.Body)
+	}
 }
 
 func TestMondayUpdateLateUnlock(t *testing.T) {

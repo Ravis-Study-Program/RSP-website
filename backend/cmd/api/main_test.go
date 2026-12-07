@@ -80,3 +80,16 @@ func TestRateLimitsFromEnv(t *testing.T) {
 		t.Fatalf("unset limits = %+v, %v", limits, err)
 	}
 }
+
+func TestBoolFromEnv(t *testing.T) {
+	const key = "EXPERIMENTAL_MONDAY_LATE_LOCK"
+	for raw, want := range map[string]bool{"": false, "false": false, "0": false, " true ": true, "1": true} {
+		got, err := boolFromEnv(func(string) string { return raw }, key)
+		if err != nil || got != want {
+			t.Fatalf("%q = %v, %v; want %v", raw, got, err, want)
+		}
+	}
+	if _, err := boolFromEnv(func(string) string { return "yes" }, key); err == nil {
+		t.Fatal(`"yes" was accepted`)
+	}
+}

@@ -7,12 +7,12 @@ import { calendarDateKey } from '@/utils';
  * Updates page and the student lists.
  */
 export type StudentUpdateStatus =
-  'Submitted' | 'Submitted (Late)' | 'Not submitted' | 'Overdue' | 'Kicked';
+  'Submitted' | 'Late' | 'Pending' | 'Overdue' | 'Kicked';
 
 export const updateStatusTones: Record<StudentUpdateStatus, BadgeTone> = {
   Submitted: 'success',
-  'Submitted (Late)': 'success',
-  'Not submitted': 'warning',
+  Late: 'success',
+  Pending: 'warning',
   Overdue: 'danger',
   Kicked: 'danger',
 };
@@ -25,6 +25,16 @@ export function dueDateKey(range: MondayUpdateRange) {
   const monday = new Date(`${range.endDate}T00:00:00Z`);
   monday.setUTCDate(monday.getUTCDate() + 1);
   return monday.toISOString().slice(0, 10);
+}
+
+/**
+ * Experimental: whether a week past its due date locks until the student's
+ * mentor unlocks it. Off unless the build sets
+ * VITE_EXPERIMENTAL_MONDAY_LATE_LOCK=true, in step with the API's
+ * EXPERIMENTAL_MONDAY_LATE_LOCK. Off, late weeks stay open and are marked late.
+ */
+export function mondayLateLockEnabled() {
+  return import.meta.env.VITE_EXPERIMENTAL_MONDAY_LATE_LOCK === 'true';
 }
 
 /** Whether a date is past the week's due date, in Adelaide. */
@@ -52,7 +62,7 @@ export function weekStatus(
   update?: { createdAt: string; editedAt?: string | null },
   kickedAt?: string | null,
 ): StudentUpdateStatus {
-  if (update) return isLate(update, range) ? 'Submitted (Late)' : 'Submitted';
+  if (update) return isLate(update, range) ? 'Late' : 'Submitted';
   if (kickedAt) return 'Kicked';
-  return pastDue(range) ? 'Overdue' : 'Not submitted';
+  return pastDue(range) ? 'Overdue' : 'Pending';
 }
