@@ -413,7 +413,7 @@ describe('student Monday Updates', () => {
     expect(screen.queryByText('Good week.')).not.toBeInTheDocument();
     expect(screen.queryByText('Mentor One')).not.toBeInTheDocument();
 
-    // The header writes the latest week without an update, in a dialog.
+    // The header writes the earliest week without an update, in a dialog.
     fireEvent.click(
       screen.getByRole('button', { name: 'Write Week 2 Update' }),
     );
@@ -670,6 +670,12 @@ describe('mentor Monday Updates', () => {
       await screen.findByRole('menuitem', { name: 'Edit Mark and Comment' }),
     );
     const dialog = await screen.findByRole('dialog');
+    // The student's update sits beside the mark, so the mentor can read it
+    // while writing the comment.
+    const posted = within(dialog).getByRole('region', {
+      name: `${first.student.name}'s update`,
+    });
+    expect(within(posted).getByText('Update update-1')).toBeInTheDocument();
     const markField = within(dialog).getByRole('combobox', {
       name: `Mark for ${first.student.name}`,
     });
@@ -680,6 +686,11 @@ describe('mentor Monday Updates', () => {
     expect(commentField).toHaveValue('<p>Good week.</p>');
     await user.click(markField);
     await user.click(await screen.findByRole('option', { name: 'At risk' }));
+    // A mark cannot be saved without a comment.
+    fireEvent.change(commentField, { target: { value: '<p></p>' } });
+    expect(
+      within(dialog).getByRole('button', { name: 'Save Mark' }),
+    ).toBeDisabled();
     fireEvent.change(commentField, {
       target: { value: '<p>Needs a check-in.</p>' },
     });
@@ -899,6 +910,116 @@ describe('kicked students', () => {
     expect(within(table).queryByText('Overdue')).not.toBeInTheDocument();
     expect(within(table).queryByText('Pending')).not.toBeInTheDocument();
   });
+
+  it('still take the Kicked mark and a comment from their mentor', async () => {
+    vi.mocked(useCurrentUser).mockReturnValue(
+      queryResult<ReturnType<typeof useCurrentUser>>(
+        userWith({
+          id: 'mentor-1',
+          name: 'Mentor One',
+          seasonRoles: [
+            {
+              seasonId: 'season-1',
+              seasonSlug: 'season-one',
+              role: 'mentor',
+              state: 'active',
+            },
+          ],
+        }),
+      ),
+    );
+    vi.mocked(useMondayUpdates).mockReturnValue(
+      queryResult<ReturnType<typeof useMondayUpdates>>({ items: [] }),
+    );
+    vi.mocked(useMondayMentorReports).mockReturnValue(
+      queryResult<ReturnType<typeof useMondayMentorReports>>([
+        {
+          mentor: {
+            id: 'mentor-1',
+            slug: 'mentor-one',
+            name: 'Mentor One',
+            avatarUrl: null,
+          },
+          startDate: range.startDate,
+          endDate: range.endDate,
+          students: [
+            {
+              student: {
+                id: 'student-2',
+                slug: 'zara-khan',
+                name: 'Zara Khan',
+                avatarUrl: null,
+              },
+              studentLevel: 'beginner',
+              kickedAt: '2026-11-10T00:00:00Z',
+              targets: { hours: 30, easy: 3, medium: 5, hard: 2, mocks: 4 },
+              updateId: null,
+              postedAt: null,
+              editedAt: null,
+              hours: null,
+              leetcodeCounts: { easy: 0, medium: 0, hard: 0 },
+              mockCount: 0,
+              mark: null,
+              commentHtml: null,
+            },
+          ],
+        },
+      ]),
+    );
+
+    const user = userEvent.setup();
+    renderPage();
+    const table = screen.getByRole('table');
+    const row = within(table)
+      .getAllByRole('row')
+      .find((item) => within(item).queryByText('Zara Khan'))!;
+    expect(within(row).getByText('Kicked')).toBeInTheDocument();
+    expect(within(row).getByText('Not marked')).toBeInTheDocument();
+
+    await user.click(
+      within(row).getByRole('button', { name: /^More actions for Zara Khan/ }),
+    );
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Edit Mark and Comment' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(
+      'Zara Khan was kicked, so they owe no update.',
+    );
+    // The week starts on the Kicked mark, the only mark it can take, and
+    // cannot be saved without a comment.
+    const markField = within(dialog).getByRole('combobox', {
+      name: 'Mark for Zara Khan',
+    });
+    expect(markField).toHaveTextContent('Kicked');
+    await user.click(markField);
+    expect(
+      (await screen.findAllByRole('option')).map((item) => item.textContent),
+    ).toEqual(['Not marked', 'Kicked']);
+    await user.keyboard('{Escape}');
+    const save = within(dialog).getByRole('button', { name: 'Save Mark' });
+    expect(save).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText('Comment for Zara Khan'), {
+      target: { value: '<p>Stopped attending.</p>' },
+    });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(1));
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/seasons/season-1/monday-week-marks',
+      {
+        method: 'PUT',
+        body: JSON.stringify({
+          studentId: 'student-2',
+          startDate: range.startDate,
+          endDate: range.endDate,
+          mark: 'kicked',
+          commentHtml: '<p>Stopped attending.</p>',
+        }),
+      },
+    );
+  });
 });
 
 describe('Monday update access', () => {
@@ -969,9 +1090,20 @@ describe('fixed weekly submissions', () => {
     );
     const user = userEvent.setup();
     renderPage();
+    // Every week so far is written, so the header edits the current one.
     expect(
       screen.queryByRole('button', { name: /^Write Week/ }),
     ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: 'Edit Week 1 Update' }),
+    );
+    expect(
+      await screen.findByRole('dialog', { name: 'Edit Week 1 Update' }),
+    ).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
     await user.click(
       screen.getByRole('button', { name: 'More actions for Week 1' }),
     );
