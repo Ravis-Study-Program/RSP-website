@@ -217,27 +217,47 @@ export function problemName({
 /** Minutes per difficulty that an attempt aims to finish within. */
 export type PracticeGoals = Record<Difficulty, number>;
 
-/** The program's goals until someone changes them; the API has the rest. */
 /** The hours a week the program expects of each student by default. */
 export const defaultWeeklyHours = 30;
 
 /**
- * What a student is expected to do each week besides their hours: LeetCode
- * problems solved by difficulty, and mock interviews (given and received
- * together: 2 of each). Fixed for now; not yet editable.
+ * What a student is expected to do each week: hours, LeetCode problems
+ * solved by difficulty, and mock interviews. A count target of 0
+ * is none. These are the program's defaults until the API has loaded; a
+ * student's mentor can set their own.
  */
-export const weeklyLeetCodeTargets = { easy: 3, medium: 5, hard: 2, mocks: 4 };
-
-/** What a student is expected to do each week, by default. */
 export const defaultWeeklyTargets = {
   hours: defaultWeeklyHours,
-  ...weeklyLeetCodeTargets,
+  easy: 3,
+  medium: 5,
+  hard: 2,
+  mocks: 4,
 };
 export type WeeklyTargets = typeof defaultWeeklyTargets;
 
-/** A student's weekly targets from their weekly hours. */
-export function weeklyTargetsFor(hours: number): WeeklyTargets {
-  return { hours, ...weeklyLeetCodeTargets };
+/** Weekly targets from practice settings (the program's or a student's). */
+export function weeklyTargetsFrom(settings: {
+  weeklyHours: number;
+  weeklyEasy: number;
+  weeklyMedium: number;
+  weeklyHard: number;
+  weeklyMocks: number;
+}): WeeklyTargets {
+  return {
+    hours: settings.weeklyHours,
+    easy: settings.weeklyEasy,
+    medium: settings.weeklyMedium,
+    hard: settings.weeklyHard,
+    mocks: settings.weeklyMocks,
+  };
+}
+
+/** The weekly pace an activity chart draws from a student's targets. */
+export function weeklyPaceFrom(targets: WeeklyTargets) {
+  return {
+    attempts: targets.easy + targets.medium + targets.hard,
+    interviews: targets.mocks,
+  };
 }
 
 /** Whether a week's count meets its target; a target of 0 is not shown. */

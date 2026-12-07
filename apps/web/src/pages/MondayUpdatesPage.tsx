@@ -75,7 +75,6 @@ import {
   useSeasonPeople,
   useSeasons,
   useSeasonWeeks,
-  useWeeklyHours,
   useWeeklyTargets,
   type MondayUpdateFilters,
 } from '@/api/queries';
@@ -116,7 +115,6 @@ import {
   formatDate,
   formatDateTime,
   meetsTarget,
-  weeklyTargetsFor,
   type WeeklyTargets,
 } from '@/utils';
 import { MarkBadge } from '@/components/MondayMark';
@@ -432,12 +430,8 @@ export function MondayUpdatesPage() {
       ...reportStudents.map((student) => student.student.id),
     ]),
   ];
-  const targetsFor = (studentId: string) => {
-    const hours = reportStudents.find(
-      (student) => student.student.id === studentId,
-    )?.targets.hours;
-    return hours ? weeklyTargetsFor(hours) : undefined;
-  };
+  const targetsFor = (studentId: string) =>
+    reportStudents.find((student) => student.student.id === studentId)?.targets;
   const kickedAt = (studentId: string) =>
     reportStudents.find((student) => student.student.id === studentId)
       ?.kickedAt ?? undefined;
@@ -1159,7 +1153,8 @@ function MondayUpdateForm({
   onDone: () => void;
 }) {
   const queryClient = useQueryClient();
-  const weeklyHours = useWeeklyHours();
+  // The student's own targets, where their mentor set them.
+  const targets = useWeeklyTargets();
   const [content, setContent] = useState(existing?.contentHtml ?? '');
   const [hoursInput, setHoursInput] = useState(
     existing ? String(existing.hours) : defaultHours,
@@ -1268,7 +1263,7 @@ function MondayUpdateForm({
       ) : null}
       <Field className="max-w-sm">
         <FieldLabel htmlFor="monday-update-hours">
-          Hours Spent <LabelHint>Expected: ~{weeklyHours}h/week</LabelHint>
+          Hours Spent <LabelHint>Expected: ~{targets.hours}h/week</LabelHint>
         </FieldLabel>
         <Input
           id="monday-update-hours"
@@ -1299,7 +1294,10 @@ function MondayUpdateForm({
             onRetry={() => void rangeActivity.refetch()}
           />
         ) : rangeActivity.data ? (
-          <UpdateActivitySummary activity={rangeActivity.data} />
+          <UpdateActivitySummary
+            activity={rangeActivity.data}
+            targets={targets}
+          />
         ) : null}
       </section>
       <RichTextEditor
@@ -1330,14 +1328,17 @@ function MondayUpdateForm({
 /**
  * Hours, LeetCode solved by difficulty and mock interviews for one date range,
  * as mentors see them. Hours are omitted where the student is still entering
- * them.
+ * them. With `targets`, each count shows its weekly target and turns green
+ * once it meets it.
  */
 function UpdateActivitySummary({
   activity,
   hours,
+  targets,
 }: {
   activity: MondayUpdateActivity;
   hours?: number;
+  targets?: WeeklyTargets;
 }) {
   const counts = { easy: 0, medium: 0, hard: 0 };
   for (const attempt of activity.attempts) {
@@ -1370,28 +1371,64 @@ function UpdateActivitySummary({
           <span className="text-sm">
             <strong className="text-base font-semibold">{total}</strong> solved
           </span>
-          {difficulties.map((item) => (
-            <span
-              key={item.key}
-              className="flex items-center gap-1.5 text-sm text-muted-foreground"
-            >
-              <span className={`size-2 rounded-full ${item.dot}`} aria-hidden />
-              <span className="font-medium text-foreground">{item.count}</span>
-              {item.label}
-            </span>
-          ))}
+          {difficulties.map((item) => {
+            const target = targets?.[item.key];
+            const met = meetsTarget(item.count, target);
+            return (
+              <span
+                key={item.key}
+                className="flex items-center gap-1.5 text-sm text-muted-foreground"
+              >
+                <span
+                  className={`size-2 rounded-full ${item.dot}`}
+                  aria-hidden
+                />
+                <span>
+                  <span
+                    className={cn(
+                      'font-medium text-foreground',
+                      met && 'font-semibold text-success',
+                    )}
+                  >
+                    {item.count}
+                  </span>
+                  <TargetSuffix target={target} />
+                </span>
+                {item.label}
+              </span>
+            );
+          })}
         </dd>
       </div>
       <div className={rowClass}>
         <dt className="text-sm font-semibold">Mock Interviews</dt>
         <dd className="m-0 flex flex-wrap items-baseline gap-x-4 text-sm">
           <span>
-            <strong className="text-base font-semibold">{mockCount}</strong>{' '}
-            {mockCount === 1 ? 'interview' : 'interviews'}
+            <strong
+              className={cn(
+                'text-base font-semibold',
+                meetsTarget(mockCount, targets?.mocks) && 'text-success',
+              )}
+            >
+              {mockCount}
+            </strong>
+            <TargetSuffix target={targets?.mocks} />{' '}
+            {mockCount === 1 && !targets?.mocks ? 'interview' : 'interviews'}
           </span>
         </dd>
       </div>
     </dl>
+  );
+}
+
+/** "/3" after a count, read as "of 3"; nothing when there is no target. */
+function TargetSuffix({ target }: { target?: number }) {
+  if (!target) return null;
+  return (
+    <span className="text-muted-foreground">
+      <span aria-hidden>/{target}</span>
+      <span className="sr-only"> of {target}</span>
+    </span>
   );
 }
 
@@ -2568,14 +2605,14 @@ function MentorReportsTable({
                   <h3 className={cellHeadingClass}>LeetCodes</h3>
                   <SolvedCounts
                     counts={student.leetcodeCounts}
-                    targets={weeklyTargetsFor(student.targets.hours)}
+                    targets={student.targets}
                   />
                 </div>
                 <div className={cn(cellClass, 'tabular-nums')}>
                   <h3 className={cellHeadingClass}>Mocks</h3>
                   <MockCountCell
                     count={student.mockCount}
-                    target={weeklyTargetsFor(student.targets.hours).mocks}
+                    target={student.targets.mocks}
                   />
                 </div>
                 <div className={cellClass}>

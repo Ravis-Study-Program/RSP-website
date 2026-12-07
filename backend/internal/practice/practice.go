@@ -68,11 +68,20 @@ type PracticeSettings struct {
 	HardMinutes   int  `json:"hardMinutes"`
 	// WeeklyHours is the hours a week the program expects of each student.
 	WeeklyHours int `json:"weeklyHours"`
+	// WeeklyEasy, WeeklyMedium and WeeklyHard are the LeetCode problems of
+	// each difficulty a student is expected to solve in a week, and
+	// WeeklyMocks the mock interviews they are expected to do. Zero means no
+	// target. The database defaults (migration 00036) match these.
+	WeeklyEasy   int `json:"weeklyEasy"`
+	WeeklyMedium int `json:"weeklyMedium"`
+	WeeklyHard   int `json:"weeklyHard"`
+	WeeklyMocks  int `json:"weeklyMocks"`
 }
 
 // DefaultSettings are the program's goals until someone changes them.
 func DefaultSettings() PracticeSettings {
-	return PracticeSettings{GoalsEnabled: true, EasyMinutes: 10, MediumMinutes: 25, HardMinutes: 40, WeeklyHours: 30}
+	return PracticeSettings{GoalsEnabled: true, EasyMinutes: 10, MediumMinutes: 25, HardMinutes: 40, WeeklyHours: 30,
+		WeeklyEasy: 3, WeeklyMedium: 5, WeeklyHard: 2, WeeklyMocks: 4}
 }
 
 // MaxGoalMinutes is the longest practice time goal that can be set.
@@ -97,6 +106,21 @@ const MaxWeeklyHours = 168
 // to MaxWeeklyHours.
 func (s PracticeSettings) ValidWeeklyHours() bool {
 	return s.WeeklyHours >= 1 && s.WeeklyHours <= MaxWeeklyHours
+}
+
+// MaxWeeklyCount is the most LeetCode problems of one difficulty, or mock
+// interviews, that can be expected in a week.
+const MaxWeeklyCount = 50
+
+// ValidWeeklyCounts reports whether every weekly LeetCode and mock
+// interview target is a whole number from 0 to MaxWeeklyCount.
+func (s PracticeSettings) ValidWeeklyCounts() bool {
+	for _, count := range []int{s.WeeklyEasy, s.WeeklyMedium, s.WeeklyHard, s.WeeklyMocks} {
+		if count < 0 || count > MaxWeeklyCount {
+			return false
+		}
+	}
+	return true
 }
 
 // ProblemRecord is the persisted and HTTP-facing problem representation.
@@ -130,19 +154,29 @@ type AttemptRecord struct {
 	DeletedAt   *time.Time `json:"-"`
 }
 
-// StudentRequirements are one student's own goals and weekly hours. A nil
-// value follows the program's default.
+// StudentRequirements are one student's own goals, weekly hours and weekly
+// LeetCode and mock interview targets. A nil value follows the program's
+// default.
 type StudentRequirements struct {
 	EasyMinutes   *int `json:"easyMinutes"`
 	MediumMinutes *int `json:"mediumMinutes"`
 	HardMinutes   *int `json:"hardMinutes"`
 	WeeklyHours   *int `json:"weeklyHours"`
+	WeeklyEasy    *int `json:"weeklyEasy"`
+	WeeklyMedium  *int `json:"weeklyMedium"`
+	WeeklyHard    *int `json:"weeklyHard"`
+	WeeklyMocks   *int `json:"weeklyMocks"`
 }
 
 // Valid reports whether every value set is in range.
 func (r StudentRequirements) Valid() bool {
 	for _, minutes := range []*int{r.EasyMinutes, r.MediumMinutes, r.HardMinutes} {
 		if minutes != nil && (*minutes < 1 || *minutes > MaxGoalMinutes) {
+			return false
+		}
+	}
+	for _, count := range []*int{r.WeeklyEasy, r.WeeklyMedium, r.WeeklyHard, r.WeeklyMocks} {
+		if count != nil && (*count < 0 || *count > MaxWeeklyCount) {
 			return false
 		}
 	}
@@ -163,6 +197,18 @@ func (r StudentRequirements) Apply(settings PracticeSettings) PracticeSettings {
 	}
 	if r.WeeklyHours != nil {
 		settings.WeeklyHours = *r.WeeklyHours
+	}
+	if r.WeeklyEasy != nil {
+		settings.WeeklyEasy = *r.WeeklyEasy
+	}
+	if r.WeeklyMedium != nil {
+		settings.WeeklyMedium = *r.WeeklyMedium
+	}
+	if r.WeeklyHard != nil {
+		settings.WeeklyHard = *r.WeeklyHard
+	}
+	if r.WeeklyMocks != nil {
+		settings.WeeklyMocks = *r.WeeklyMocks
 	}
 	return settings
 }

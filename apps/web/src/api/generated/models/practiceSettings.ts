@@ -7,7 +7,7 @@
  */
 
 /**
- * The program's practice time goals, in minutes. They apply to every member and are set by coordinators and administrators.
+ * The program's practice time goals, in minutes, and weekly targets, set by coordinators and administrators. For a student, their own values (set by their mentor) replace the program's.
  */
 export interface PracticeSettings {
   goalsEnabled: true;
@@ -32,4 +32,28 @@ export interface PracticeSettings {
    * @maximum 168
    */
   weeklyHours: number;
+  /**
+   * Easy LeetCode problems a student is expected to solve each week; 0 is no target.
+   * @minimum 0
+   * @maximum 50
+   */
+  weeklyEasy: number;
+  /**
+   * Medium LeetCode problems a student is expected to solve each week; 0 is no target.
+   * @minimum 0
+   * @maximum 50
+   */
+  weeklyMedium: number;
+  /**
+   * Hard LeetCode problems a student is expected to solve each week; 0 is no target.
+   * @minimum 0
+   * @maximum 50
+   */
+  weeklyHard: number;
+  /**
+   * Mock interviews a student is expected to do each week; 0 is no target.
+   * @minimum 0
+   * @maximum 50
+   */
+  weeklyMocks: number;
 }

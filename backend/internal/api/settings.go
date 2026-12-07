@@ -103,9 +103,18 @@ func (a *API) updatePracticeSettings(w http.ResponseWriter, r *http.Request) {
 		MediumMinutes int `json:"mediumMinutes"`
 		HardMinutes   int `json:"hardMinutes"`
 		WeeklyHours   int `json:"weeklyHours"`
+		// Zero is a valid count target, so a missing one must not read as 0.
+		WeeklyEasy   *int `json:"weeklyEasy"`
+		WeeklyMedium *int `json:"weeklyMedium"`
+		WeeklyHard   *int `json:"weeklyHard"`
+		WeeklyMocks  *int `json:"weeklyMocks"`
 	}
 	if err := decodeJSON(r.Body, &request); err != nil {
 		writeErrorResponse(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if request.WeeklyEasy == nil || request.WeeklyMedium == nil || request.WeeklyHard == nil || request.WeeklyMocks == nil {
+		writeErrorResponse(w, http.StatusBadRequest, "weeklyEasy, weeklyMedium, weeklyHard and weeklyMocks are required.")
 		return
 	}
 	settings := practice.PracticeSettings{
@@ -114,6 +123,10 @@ func (a *API) updatePracticeSettings(w http.ResponseWriter, r *http.Request) {
 		MediumMinutes: request.MediumMinutes,
 		HardMinutes:   request.HardMinutes,
 		WeeklyHours:   request.WeeklyHours,
+		WeeklyEasy:    *request.WeeklyEasy,
+		WeeklyMedium:  *request.WeeklyMedium,
+		WeeklyHard:    *request.WeeklyHard,
+		WeeklyMocks:   *request.WeeklyMocks,
 	}
 	if !settings.Valid() {
 		writeErrorResponse(w, http.StatusBadRequest, fmt.Sprintf("Each goal must be a whole number of minutes from 1 to %d.", practice.MaxGoalMinutes))
@@ -121,6 +134,10 @@ func (a *API) updatePracticeSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if !settings.ValidWeeklyHours() {
 		writeErrorResponse(w, http.StatusBadRequest, fmt.Sprintf("Weekly hours must be a whole number from 1 to %d.", practice.MaxWeeklyHours))
+		return
+	}
+	if !settings.ValidWeeklyCounts() {
+		writeErrorResponse(w, http.StatusBadRequest, fmt.Sprintf("Weekly LeetCode and mock interview targets must be whole numbers from 0 to %d.", practice.MaxWeeklyCount))
 		return
 	}
 	saved, err := a.db.SetPracticeSettings(r.Context(), actor.UserID, settings, time.Now().UTC())

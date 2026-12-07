@@ -48,7 +48,7 @@ func (p *Store) ListMondayMentorReports(ctx context.Context, seasonID, startDate
 	args := pgx.NamedArgs{"seasonID": seasonID, "startDate": startDate, "endDate": endDate, "mentorID": nullableID(mentorID)}
 	rows, err := p.conn().Query(ctx, `SELECT mentor.user_id,mp.slug,mp.display_name,mp.avatar_url,
 			student.user_id,sp.slug,sp.display_name,sp.avatar_url,student.student_level::text,
-			r.weekly_hours,
+			r.weekly_hours,r.weekly_easy,r.weekly_medium,r.weekly_hard,r.weekly_mocks,
 			-- Listed students were kicked during or after this week; either
 			-- way they will not post, so the week reads as kicked.
 			CASE WHEN student.state='kicked' THEN student.state_changed_at END
@@ -82,7 +82,7 @@ func (p *Store) ListMondayMentorReports(ctx context.Context, seasonID, startDate
 		var own practice.StudentRequirements
 		if err := rows.Scan(&mentor.ID, &mentor.Slug, &mentor.Name, &mentor.AvatarURL,
 			&student.ID, &student.Slug, &student.Name, &student.AvatarURL, &level,
-			&own.WeeklyHours, &kickedAt); err != nil {
+			&own.WeeklyHours, &own.WeeklyEasy, &own.WeeklyMedium, &own.WeeklyHard, &own.WeeklyMocks, &kickedAt); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -241,7 +241,8 @@ func (p *Store) ListMondayMentorReports(ctx context.Context, seasonID, startDate
 }
 
 func weeklyTargets(settings practice.PracticeSettings) program.MondayWeeklyTargets {
-	return program.MondayWeeklyTargets{Hours: settings.WeeklyHours}
+	return program.MondayWeeklyTargets{Hours: settings.WeeklyHours, Easy: settings.WeeklyEasy,
+		Medium: settings.WeeklyMedium, Hard: settings.WeeklyHard, Mocks: settings.WeeklyMocks}
 }
 
 // ClearMondayWeekMark removes a mentor's mark on a student's week.

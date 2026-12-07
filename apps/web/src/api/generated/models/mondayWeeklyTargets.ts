@@ -6,6 +6,13 @@
  * OpenAPI spec version: 2.0.0
  */
 
+/**
+ * A student's weekly targets: their own where set, otherwise the program's. A count target of 0 is none.
+ */
 export interface MondayWeeklyTargets {
   hours: number;
+  easy: number;
+  medium: number;
+  hard: number;
+  mocks: number;
 }

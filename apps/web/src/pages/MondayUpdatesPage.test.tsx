@@ -47,8 +47,14 @@ vi.mock('@/api/queries', () => ({
   useSeasonPeople: vi.fn(),
   useSeasons: vi.fn(),
   useSeasonWeeks: vi.fn(),
-  useWeeklyHours: () => 30,
-  useWeeklyTargets: () => ({ hours: 30, easy: 3, medium: 5, hard: 2 }),
+  useWeeklyTargets: () => ({
+    hours: 30,
+    easy: 3,
+    medium: 5,
+    hard: 2,
+    // This student's mentor set them 2 mocks a week.
+    mocks: 2,
+  }),
 }));
 
 vi.mock('@/components/RichTextEditor', () => ({
@@ -417,8 +423,17 @@ describe('student Monday Updates', () => {
       name: 'Activity this week',
     });
     const [solved, mocks] = within(rangeActivity).getAllByRole('definition');
-    expect(solved).toHaveTextContent(/^2 solved1Easy0Medium1Hard$/);
-    expect(mocks).toHaveTextContent(/^2 interviews$/);
+    // Each count shows the student's weekly target (read as "of"), and
+    // turns green once it meets it.
+    expect(solved).toHaveTextContent(
+      /^2 solved1\/3 of 3Easy0\/5 of 5Medium1\/2 of 2Hard$/,
+    );
+    expect(mocks).toHaveTextContent(/^2\/2 of 2 interviews$/);
+    expect(within(mocks).getByText('2', { exact: true })).toHaveClass(
+      'text-success',
+    );
+    // 1 of 3 Easy and 1 of 2 Hard fall short, so no difficulty is green.
+    expect(solved.querySelector('.text-success')).toBeNull();
 
     fireEvent.change(within(dialog).getByLabelText('Your Update'), {
       target: { value: '<p>Intervals are clearer now.</p>' },
@@ -707,7 +722,8 @@ describe('reviewer Monday Updates', () => {
             student: { ...studentIdentity, avatarUrl: null },
             studentLevel: 'intermediate',
             kickedAt: null,
-            targets: { hours: 30 },
+            // Their mentor set their own: 2 Easy and 3 mocks a week.
+            targets: { hours: 30, easy: 2, medium: 5, hard: 2, mocks: 3 },
             updateId: 'update-1',
             postedAt: '2026-11-08T22:00:00Z',
             editedAt: null,
@@ -726,7 +742,7 @@ describe('reviewer Monday Updates', () => {
             },
             studentLevel: 'beginner',
             kickedAt: null,
-            targets: { hours: 30 },
+            targets: { hours: 30, easy: 3, medium: 5, hard: 2, mocks: 4 },
             updateId: null,
             postedAt: null,
             editedAt: null,
@@ -772,6 +788,14 @@ describe('reviewer Monday Updates', () => {
     expect(within(table).getByText('No update this week.')).toBeInTheDocument();
     // Due today, the unposted week is not yet overdue.
     expect(within(table).getByText('Not submitted')).toBeInTheDocument();
+    // Counts turn green against each student's own targets: 2 Easy meets
+    // theirs of 2, while 2 mocks fall short of 3.
+    expect(within(table).getByLabelText('2 Easy, target met')).toHaveClass(
+      'text-success',
+    );
+    expect(
+      within(table).getByTitle('Target: 3 mock interviews'),
+    ).not.toHaveClass('text-success');
   });
 });
 

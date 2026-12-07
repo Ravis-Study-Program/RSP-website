@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
@@ -11,6 +11,7 @@ import {
   useSeasons,
   useUserAttempts,
   useUserParticipation,
+  useUserPracticeSettings,
   useUserProfile,
 } from '@/api/queries';
 import { ProfilePage } from '@/pages/ProfilePage';
@@ -48,6 +49,20 @@ vi.mock('@/api/queries', () => ({
     isError: false,
   })),
   useMockInterviewSummary: vi.fn(() => ({ data: undefined })),
+  usePracticeSettings: vi.fn(() => ({
+    data: {
+      goalsEnabled: true,
+      easyMinutes: 10,
+      mediumMinutes: 25,
+      hardMinutes: 40,
+      weeklyHours: 30,
+      weeklyEasy: 3,
+      weeklyMedium: 5,
+      weeklyHard: 2,
+      weeklyMocks: 4,
+    },
+  })),
+  useUserPracticeSettings: vi.fn(() => ({ data: undefined })),
   useUserParticipation: vi.fn(() => ({
     data: {
       items: [
@@ -420,6 +435,116 @@ describe('student recent activity charts', () => {
     ).toHaveTextContent('10 expected');
     expect(
       screen.getByRole('region', { name: 'Mock Interviews per week' }),
-    ).toHaveTextContent('2 expected');
+    ).toHaveTextContent('4 expected');
+  });
+});
+
+describe('student weekly goals', () => {
+  const student: Person = {
+    id: 'user-4',
+    name: 'Student Four',
+    slug: 'student-four',
+    initials: 'SF',
+    avatarUrl: null,
+    roles: ['student'],
+    season: 'Season One',
+    status: 'active',
+    attempts: 0,
+    interviews: 0,
+    lastActiveAt: null,
+  };
+
+  function renderStudentProfile(viewer: CurrentUser) {
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: viewer,
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useCurrentUser>);
+    vi.mocked(useSeasons).mockReturnValue({
+      data: { items: [] },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useSeasons>);
+    vi.mocked(useUserProfile).mockReturnValue({
+      data: student,
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useUserProfile>);
+    vi.mocked(useUserAttempts).mockReturnValue({
+      data: { items: [] },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useUserAttempts>);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/people/student-four']}>
+          <Routes>
+            <Route path="/people/:slug" element={<ProfilePage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  afterEach(() =>
+    vi.mocked(useUserPracticeSettings).mockReturnValue({
+      data: undefined,
+    } as unknown as ReturnType<typeof useUserPracticeSettings>),
+  );
+
+  it("shows a student's own weekly goals to their mentor", () => {
+    vi.mocked(useUserPracticeSettings).mockReturnValue({
+      data: {
+        goalsEnabled: true,
+        easyMinutes: 10,
+        mediumMinutes: 25,
+        hardMinutes: 40,
+        weeklyHours: 20,
+        weeklyEasy: 4,
+        weeklyMedium: 6,
+        weeklyHard: 1,
+        weeklyMocks: 3,
+      },
+    } as unknown as ReturnType<typeof useUserPracticeSettings>);
+    renderStudentProfile({
+      ...currentUser,
+      seasonRoles: [
+        {
+          seasonId: 'season-1',
+          seasonSlug: 'season-one',
+          role: 'mentor',
+          state: 'active',
+        },
+      ],
+    });
+
+    expect(useUserPracticeSettings).toHaveBeenLastCalledWith('user-4', true);
+    const goals = screen.getByRole('region', { name: 'Weekly Goals' });
+    expect(
+      within(goals).getByText('Hours per Week').nextSibling,
+    ).toHaveTextContent('20');
+    expect(
+      within(goals).getByText('LeetCode Solved per Week').nextSibling,
+    ).toHaveTextContent('4Easy6Medium1Hard');
+    expect(
+      within(goals).getByText('Mock Interviews per Week').nextSibling,
+    ).toHaveTextContent('3');
+    // The chart's expected lines follow them too.
+    expect(
+      screen.getByRole('region', { name: 'LeetCode per week' }),
+    ).toHaveTextContent('11 expected');
+  });
+
+  it("doesn't ask for another student's goals", () => {
+    renderStudentProfile(currentUser);
+
+    expect(useUserPracticeSettings).toHaveBeenLastCalledWith('user-4', false);
+    expect(
+      screen.queryByRole('region', { name: 'Weekly Goals' }),
+    ).not.toBeInTheDocument();
   });
 });

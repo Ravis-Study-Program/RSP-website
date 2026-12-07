@@ -27,4 +27,24 @@ export interface PracticeSettingsMutation {
    * @maximum 168
    */
   weeklyHours: number;
+  /**
+   * @minimum 0
+   * @maximum 50
+   */
+  weeklyEasy: number;
+  /**
+   * @minimum 0
+   * @maximum 50
+   */
+  weeklyMedium: number;
+  /**
+   * @minimum 0
+   * @maximum 50
+   */
+  weeklyHard: number;
+  /**
+   * @minimum 0
+   * @maximum 50
+   */
+  weeklyMocks: number;
 }

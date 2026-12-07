@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { apiRequest } from '@/api/client';
@@ -9,6 +15,7 @@ import type { Person } from '@/types';
 vi.mock('@/api/client', () => ({ apiRequest: vi.fn() }));
 vi.mock('@/api/queries', () => ({
   demoMode: false,
+  demoStudentRequirements: new Map(),
   usePracticeSettings: () => ({
     data: {
       goalsEnabled: true,
@@ -16,9 +23,19 @@ vi.mock('@/api/queries', () => ({
       mediumMinutes: 25,
       hardMinutes: 40,
       weeklyHours: 30,
+      weeklyEasy: 3,
+      weeklyMedium: 5,
+      weeklyHard: 2,
+      weeklyMocks: 4,
     },
   }),
 }));
+
+/** A field in one of the dialog's groups, which share labels like "Easy". */
+const field = (group: string, label: string) =>
+  within(
+    screen.getByRole('group', { name: new RegExp(`^${group}`) }),
+  ).getByLabelText(label);
 
 const student: Person = {
   id: 'student',
@@ -63,20 +80,35 @@ function renderDialog() {
 describe('student details dialog', () => {
   beforeEach(() => vi.mocked(apiRequest).mockReset());
 
-  it("sets a student's level, own goals and weekly hours", async () => {
+  it("sets a student's level, own goals and weekly targets", async () => {
     vi.mocked(apiRequest).mockImplementation(async (path) =>
-      path === `${memberPath}/requirements` ? { mediumMinutes: 30 } : {},
+      path === `${memberPath}/requirements`
+        ? { mediumMinutes: 30, weeklyMedium: 0 }
+        : {},
     );
     const user = userEvent.setup();
     const { client, onOpenChange } = renderDialog();
-    // Saved values fill the fields; blank ones show the program default.
+    // Saved values fill the fields, 0 included; blank ones show the
+    // program default.
     await waitFor(() =>
-      expect(screen.getByLabelText('Medium')).toHaveValue(30),
+      expect(field('Practice Goals', 'Medium')).toHaveValue(30),
     );
-    expect(screen.getByLabelText('Easy')).toHaveAttribute('placeholder', '10');
-    expect(screen.getByLabelText('Weekly hours')).toHaveAttribute(
+    expect(field('Weekly LeetCode', 'Medium')).toHaveValue(0);
+    expect(field('Practice Goals', 'Easy')).toHaveAttribute(
+      'placeholder',
+      '10',
+    );
+    expect(field('Weekly LeetCode', 'Easy')).toHaveAttribute(
+      'placeholder',
+      '3',
+    );
+    expect(screen.getByLabelText('Weekly Hours')).toHaveAttribute(
       'placeholder',
       '30',
+    );
+    expect(screen.getByLabelText('Weekly Mock Interviews')).toHaveAttribute(
+      'placeholder',
+      '4',
     );
     await user.click(screen.getByRole('combobox', { name: 'Student Level' }));
     expect(
@@ -85,11 +117,17 @@ describe('student details dialog', () => {
       ),
     ).toEqual(['Beginner', 'Novice', 'Intermediate', 'Advanced']);
     await user.click(await screen.findByRole('option', { name: 'Advanced' }));
-    fireEvent.change(screen.getByLabelText('Easy'), {
+    fireEvent.change(field('Practice Goals', 'Easy'), {
       target: { value: '15' },
     });
-    fireEvent.change(screen.getByLabelText('Weekly hours'), {
+    fireEvent.change(screen.getByLabelText('Weekly Hours'), {
       target: { value: '20' },
+    });
+    fireEvent.change(field('Weekly LeetCode', 'Hard'), {
+      target: { value: '4' },
+    });
+    fireEvent.change(screen.getByLabelText('Weekly Mock Interviews'), {
+      target: { value: '3' },
     });
     await user.click(screen.getByRole('button', { name: 'Save Details' }));
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
@@ -104,6 +142,10 @@ describe('student details dialog', () => {
         mediumMinutes: 30,
         hardMinutes: null,
         weeklyHours: 20,
+        weeklyEasy: null,
+        weeklyMedium: 0,
+        weeklyHard: 4,
+        weeklyMocks: 3,
       }),
     });
     expect(client.getQueryData(['season-people', 'season-1'])).toEqual({
@@ -166,11 +208,15 @@ describe('student details dialog', () => {
     });
     const user = userEvent.setup();
     renderDialog();
-    const hours = screen.getByLabelText('Weekly hours');
+    const hours = screen.getByLabelText('Weekly Hours');
     await waitFor(() => expect(hours).toBeEnabled());
     fireEvent.change(hours, { target: { value: '200' } });
     expect(screen.getByRole('button', { name: 'Save Details' })).toBeDisabled();
     fireEvent.change(hours, { target: { value: '25' } });
+    const mocks = screen.getByLabelText('Weekly Mock Interviews');
+    fireEvent.change(mocks, { target: { value: '51' } });
+    expect(screen.getByRole('button', { name: 'Save Details' })).toBeDisabled();
+    fireEvent.change(mocks, { target: { value: '0' } });
     await user.click(screen.getByRole('button', { name: 'Save Details' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The season has closed.',

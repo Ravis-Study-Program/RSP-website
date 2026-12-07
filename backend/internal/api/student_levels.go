@@ -75,7 +75,7 @@ func (a *API) updateStudentLevel(w http.ResponseWriter, r *http.Request) {
 	writeJSONResponse(w, http.StatusOK, member)
 }
 
-// getStudentRequirements returns a student's own goals and weekly hours, for
+// getStudentRequirements returns a student's own goals and weekly targets, for
 // the mentors and coordinators who can change them.
 func (a *API) getStudentRequirements(w http.ResponseWriter, r *http.Request) {
 	seasonID := r.PathValue("id")
@@ -90,7 +90,7 @@ func (a *API) getStudentRequirements(w http.ResponseWriter, r *http.Request) {
 	writeJSONResponse(w, http.StatusOK, own)
 }
 
-// putStudentRequirements sets a student's own goals and weekly hours; a
+// putStudentRequirements sets a student's own goals and weekly targets; a
 // null value follows the program's default.
 func (a *API) putStudentRequirements(w http.ResponseWriter, r *http.Request) {
 	actor := actorFrom(r.Context())
@@ -104,7 +104,8 @@ func (a *API) putStudentRequirements(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !request.Valid() {
-		writeErrorResponse(w, http.StatusBadRequest, fmt.Sprintf("Goals must be 1 to %d minutes and weekly hours 1 to %d.", practice.MaxGoalMinutes, practice.MaxWeeklyHours))
+		writeErrorResponse(w, http.StatusBadRequest, fmt.Sprintf("Goals must be 1 to %d minutes, weekly hours 1 to %d, and weekly LeetCode and mock interview targets 0 to %d.",
+			practice.MaxGoalMinutes, practice.MaxWeeklyHours, practice.MaxWeeklyCount))
 		return
 	}
 	saved, err := a.db.SetStudentRequirements(r.Context(), seasonID, r.PathValue("memberId"), request, actor.UserID, time.Now().UTC())

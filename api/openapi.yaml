@@ -1049,7 +1049,7 @@ paths:
       ]
     get:
       operationId: getStudentRequirements
-      description: A student's own practice time goals and weekly hours. Null values follow the program's defaults.
+      description: A student's own practice time goals and weekly targets. Null values follow the program's defaults.
       responses:
         default: { $ref: '#/components/responses/Error' }
         '200':
@@ -1070,7 +1070,7 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
     put:
       operationId: putStudentRequirements
-      description: A mentor or coordinator sets a student's own goals and weekly hours. A null value follows the program's default.
+      description: A mentor or coordinator sets a student's own goals and weekly targets. A null value follows the program's default.
       requestBody:
         {
           required: true,
@@ -4482,9 +4482,19 @@ components:
         }
     PracticeSettings:
       type: object
-      description: The program's practice time goals, in minutes. They apply to every member and are set by coordinators and administrators.
+      description: The program's practice time goals, in minutes, and weekly targets, set by coordinators and administrators. For a student, their own values (set by their mentor) replace the program's.
       required:
-        [goalsEnabled, easyMinutes, mediumMinutes, hardMinutes, weeklyHours]
+        [
+          goalsEnabled,
+          easyMinutes,
+          mediumMinutes,
+          hardMinutes,
+          weeklyHours,
+          weeklyEasy,
+          weeklyMedium,
+          weeklyHard,
+          weeklyMocks,
+        ]
       properties:
         goalsEnabled: { type: boolean, enum: [true] }
         easyMinutes: { type: integer, minimum: 1, maximum: 180 }
@@ -4497,6 +4507,34 @@ components:
             maximum: 168,
             description: Hours a week the program expects of each student.,
           }
+        weeklyEasy:
+          {
+            type: integer,
+            minimum: 0,
+            maximum: 50,
+            description: 'Easy LeetCode problems a student is expected to solve each week; 0 is no target.',
+          }
+        weeklyMedium:
+          {
+            type: integer,
+            minimum: 0,
+            maximum: 50,
+            description: 'Medium LeetCode problems a student is expected to solve each week; 0 is no target.',
+          }
+        weeklyHard:
+          {
+            type: integer,
+            minimum: 0,
+            maximum: 50,
+            description: 'Hard LeetCode problems a student is expected to solve each week; 0 is no target.',
+          }
+        weeklyMocks:
+          {
+            type: integer,
+            minimum: 0,
+            maximum: 50,
+            description: 'Mock interviews a student is expected to do each week; 0 is no target.',
+          }
     StudentRequirements:
       type: object
       additionalProperties: false
@@ -4506,15 +4544,33 @@ components:
           { type: integer, minimum: 1, maximum: 180, nullable: true }
         hardMinutes: { type: integer, minimum: 1, maximum: 180, nullable: true }
         weeklyHours: { type: integer, minimum: 1, maximum: 168, nullable: true }
+        weeklyEasy: { type: integer, minimum: 0, maximum: 50, nullable: true }
+        weeklyMedium: { type: integer, minimum: 0, maximum: 50, nullable: true }
+        weeklyHard: { type: integer, minimum: 0, maximum: 50, nullable: true }
+        weeklyMocks: { type: integer, minimum: 0, maximum: 50, nullable: true }
     PracticeSettingsMutation:
       type: object
       additionalProperties: false
-      required: [easyMinutes, mediumMinutes, hardMinutes, weeklyHours]
+      required:
+        [
+          easyMinutes,
+          mediumMinutes,
+          hardMinutes,
+          weeklyHours,
+          weeklyEasy,
+          weeklyMedium,
+          weeklyHard,
+          weeklyMocks,
+        ]
       properties:
         easyMinutes: { type: integer, minimum: 1, maximum: 180 }
         mediumMinutes: { type: integer, minimum: 1, maximum: 180 }
         hardMinutes: { type: integer, minimum: 1, maximum: 180 }
         weeklyHours: { type: integer, minimum: 1, maximum: 168 }
+        weeklyEasy: { type: integer, minimum: 0, maximum: 50 }
+        weeklyMedium: { type: integer, minimum: 0, maximum: 50 }
+        weeklyHard: { type: integer, minimum: 0, maximum: 50 }
+        weeklyMocks: { type: integer, minimum: 0, maximum: 50 }
     AccountStateMutation:
       type: object
       additionalProperties: false
@@ -5659,9 +5715,14 @@ components:
     MondayWeeklyTargets:
       type: object
       additionalProperties: false
-      required: [hours]
+      description: "A student's weekly targets: their own where set, otherwise the program's. A count target of 0 is none."
+      required: [hours, easy, medium, hard, mocks]
       properties:
         hours: { type: integer }
+        easy: { type: integer }
+        medium: { type: integer }
+        hard: { type: integer }
+        mocks: { type: integer }
     MondayMentorReport:
       type: object
       additionalProperties: false

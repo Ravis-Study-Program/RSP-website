@@ -28,12 +28,21 @@ test("coordinators edit a student's details from People", async ({
     'Advanced',
   ]);
   await page.getByRole('option', { name: 'Advanced', exact: true }).click();
-  // The student's own goals and weekly hours; blank follows the defaults.
-  await expect(dialog.getByLabel('Easy', { exact: true })).toHaveAttribute(
+  // The student's own goals and weekly targets; blank follows the defaults.
+  const goals = dialog.getByRole('group', { name: /^Practice Goals/ });
+  const weeklyLeetCode = dialog.getByRole('group', {
+    name: /^Weekly LeetCode/,
+  });
+  await expect(goals.getByLabel('Easy', { exact: true })).toHaveAttribute(
     'placeholder',
     '10',
   );
-  await dialog.getByLabel('Weekly hours').fill('20');
+  await expect(
+    weeklyLeetCode.getByLabel('Easy', { exact: true }),
+  ).toHaveAttribute('placeholder', '3');
+  await dialog.getByLabel('Weekly Hours').fill('20');
+  await weeklyLeetCode.getByLabel('Hard', { exact: true }).fill('4');
+  await dialog.getByLabel('Weekly Mock Interviews').fill('2');
   await dialog.getByRole('button', { name: 'Save Details' }).click();
   await expect(dialog).toBeHidden();
   await expect(
@@ -88,7 +97,16 @@ test('coordinators change the practice goals for everyone from settings', async 
   const save = page.getByRole('button', { name: 'Save Settings' });
   await expect(save).toBeDisabled();
   await easy.fill('15');
+  // The weekly LeetCode and mock targets are set beside the hours.
+  const weekly = page.getByRole('region', { name: 'Weekly Requirements' });
+  const mocks = weekly.getByLabel('Mock Interviews');
+  await expect(mocks).toHaveValue('4');
+  await mocks.fill('51');
+  await expect(weekly.getByText('Enter 0 to 50.')).toBeVisible();
+  await expect(save).toBeDisabled();
+  await mocks.fill('3');
   await save.click();
   await expect(page.getByText('Settings saved.')).toBeVisible();
   await expect(easy).toHaveValue('15');
+  await expect(mocks).toHaveValue('3');
 });

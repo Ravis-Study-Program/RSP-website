@@ -151,7 +151,7 @@ export function SettingsPage() {
   );
   const weekly = useWeeklyTargets();
   const [weeklyDrafts, setWeeklyDrafts] = useState<WeeklyDrafts | null>(null);
-  const hoursDirty = Boolean(
+  const weeklyDirty = Boolean(
     canEditGoals &&
     weeklyDrafts &&
     weeklyKeys.some((key) => weeklyDrafts[key] !== String(weekly[key])),
@@ -161,7 +161,7 @@ export function SettingsPage() {
       difficulties.every((difficulty) => validGoal(goalDrafts[difficulty]))) &&
     (!weeklyDrafts ||
       weeklyKeys.every((key) => validWeekly(key, weeklyDrafts[key])));
-  const dirty = timezoneDirty || goalsDirty || hoursDirty;
+  const dirty = timezoneDirty || goalsDirty || weeklyDirty;
   const timezoneValid = useMemo(() => {
     try {
       new Intl.DateTimeFormat('en', { timeZone: timezone }).format();
@@ -199,13 +199,18 @@ export function SettingsPage() {
     setSaved(false);
     setSaveError('');
     try {
-      if (goalsDirty || hoursDirty) {
+      if (goalsDirty || weeklyDirty) {
         const nextGoals = goalDrafts ?? goalStrings(goals);
+        const nextWeekly = weeklyDrafts ?? weeklyStrings(weekly);
         await updateGoals.mutateAsync({
           easyMinutes: Number(nextGoals.Easy),
           mediumMinutes: Number(nextGoals.Medium),
           hardMinutes: Number(nextGoals.Hard),
-          weeklyHours: Number(weeklyDrafts?.hours ?? weekly.hours),
+          weeklyHours: Number(nextWeekly.hours),
+          weeklyEasy: Number(nextWeekly.easy),
+          weeklyMedium: Number(nextWeekly.medium),
+          weeklyHard: Number(nextWeekly.hard),
+          weeklyMocks: Number(nextWeekly.mocks),
         });
         setGoalDrafts(null);
         setWeeklyDrafts(null);
@@ -323,9 +328,9 @@ export function SettingsPage() {
             needs two-factor authentication. Set it up under Two-factor.
           </InlineNotice>
         ) : null}
-        {/* Three columns from 70rem: Practice Goals takes the middle, wider
-            one for its three fields. */}
-        <div className="grid gap-6 min-[56rem]:grid-cols-2 min-[70rem]:grid-cols-[1fr_2fr_1fr]">
+        {/* Two columns from 56rem: Practice Goals takes the wider one for its
+            three fields, and Weekly Requirements' five span both below. */}
+        <div className="grid gap-6 min-[56rem]:grid-cols-[1fr_2fr]">
           <PageSection titleId="preferences-title" title="Display and Time">
             <Card className="h-full">
               <CardContent>
@@ -369,7 +374,11 @@ export function SettingsPage() {
               }}
             />
           </PageSection>
-          <PageSection titleId="weekly-title" title="Weekly Requirements">
+          <PageSection
+            titleId="weekly-title"
+            title="Weekly Requirements"
+            className="min-[56rem]:col-span-2"
+          >
             <WeeklyRequirementsPanel
               targets={weekly}
               drafts={
@@ -641,32 +650,47 @@ export function PracticePreferencesPanel({
   );
 }
 
-// Only weekly hours are set here; LeetCode and mock targets are fixed for now.
-const weeklyKeys = ['hours'] as const;
+const weeklyKeys = ['hours', 'easy', 'medium', 'hard', 'mocks'] as const;
 type WeeklyKey = (typeof weeklyKeys)[number];
 type WeeklyDrafts = Record<WeeklyKey, string>;
 
 function weeklyStrings(targets: WeeklyTargets): WeeklyDrafts {
-  return { hours: String(targets.hours) };
+  return Object.fromEntries(
+    weeklyKeys.map((key) => [key, String(targets[key])]),
+  ) as WeeklyDrafts;
 }
 
-/** Weekly hours are 1 to 168; each weekly LeetCode target 0 to 50. */
+/** Weekly hours are 1 to 168; each LeetCode and mock target 0 to 50. */
+function weeklyRange(key: WeeklyKey) {
+  return key === 'hours' ? [1, 168] : [0, 50];
+}
+
 function validWeekly(key: WeeklyKey, value: string) {
-  const [min, max] = key === 'hours' ? [1, 168] : [0, 50];
+  const [min, max] = weeklyRange(key);
   return /^\d+$/.test(value) && Number(value) >= min && Number(value) <= max;
 }
 
-const weeklyFields: { key: WeeklyKey; label: string; error: string }[] = [
+const countError = 'Enter 0 to 50.';
+const weeklyFields: {
+  key: WeeklyKey;
+  label: string;
+  hint?: string;
+  error: string;
+}[] = [
   { key: 'hours', label: 'Hours per Week', error: 'Enter 1 to 168 hours.' },
+  { key: 'easy', label: 'Easy', hint: 'solved', error: countError },
+  { key: 'medium', label: 'Medium', hint: 'solved', error: countError },
+  { key: 'hard', label: 'Hard', hint: 'solved', error: countError },
+  { key: 'mocks', label: 'Mock Interviews', error: countError },
 ];
 
 /**
- * What the program expects of each student every week: hours, and LeetCode
- * problems solved by difficulty. With `drafts` (for coordinators and
- * administrators) it is editable; everyone else sees it read-only. A
- * student's own targets, set by their mentor, replace these.
+ * What the program expects of each student every week: hours, LeetCode
+ * problems solved by difficulty and mock interviews. With `drafts`
+ * (for coordinators and administrators) it is editable; everyone else sees
+ * it read-only. A student sees their own, which their mentor can set.
  */
-function WeeklyRequirementsPanel({
+export function WeeklyRequirementsPanel({
   targets,
   drafts,
   onChange,
@@ -677,20 +701,28 @@ function WeeklyRequirementsPanel({
 }) {
   return (
     <Card className="h-full">
-      <CardContent className="grid gap-3.5">
-        {weeklyFields.map(({ key, label, error }) => {
+      <CardContent className="grid grid-cols-1 gap-3.5 min-[30rem]:grid-cols-2 min-[56rem]:grid-cols-5">
+        {weeklyFields.map(({ key, label, hint, error }) => {
           const id = `weekly-${key}`;
           const invalid = drafts !== null && !validWeekly(key, drafts[key]);
           return (
             <Field key={key}>
-              <FieldLabel htmlFor={id}>{label}</FieldLabel>
+              <FieldLabel htmlFor={id}>
+                {label}
+                {hint ? (
+                  <>
+                    {' '}
+                    <LabelHint>{hint}</LabelHint>
+                  </>
+                ) : null}
+              </FieldLabel>
               {drafts !== null ? (
                 <Input
                   id={id}
                   type="number"
                   inputMode="numeric"
-                  min={key === 'hours' ? 1 : 0}
-                  max={key === 'hours' ? 168 : 50}
+                  min={weeklyRange(key)[0]}
+                  max={weeklyRange(key)[1]}
                   value={drafts[key]}
                   aria-invalid={invalid}
                   aria-describedby={invalid ? `${id}-error` : undefined}
