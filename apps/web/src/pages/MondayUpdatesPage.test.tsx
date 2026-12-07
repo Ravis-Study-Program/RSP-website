@@ -413,7 +413,7 @@ describe('student Monday Updates', () => {
     expect(screen.queryByText('Good week.')).not.toBeInTheDocument();
     expect(screen.queryByText('Mentor One')).not.toBeInTheDocument();
 
-    // The header writes the latest week without an update, in a dialog.
+    // The header writes the earliest week without an update, in a dialog.
     fireEvent.click(
       screen.getByRole('button', { name: 'Write Week 2 Update' }),
     );
@@ -670,6 +670,12 @@ describe('mentor Monday Updates', () => {
       await screen.findByRole('menuitem', { name: 'Edit Mark and Comment' }),
     );
     const dialog = await screen.findByRole('dialog');
+    // The student's update sits beside the mark, so the mentor can read it
+    // while writing the comment.
+    const posted = within(dialog).getByRole('region', {
+      name: `${first.student.name}'s update`,
+    });
+    expect(within(posted).getByText('Update update-1')).toBeInTheDocument();
     const markField = within(dialog).getByRole('combobox', {
       name: `Mark for ${first.student.name}`,
     });
@@ -1084,9 +1090,20 @@ describe('fixed weekly submissions', () => {
     );
     const user = userEvent.setup();
     renderPage();
+    // Every week so far is written, so the header edits the current one.
     expect(
       screen.queryByRole('button', { name: /^Write Week/ }),
     ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: 'Edit Week 1 Update' }),
+    );
+    expect(
+      await screen.findByRole('dialog', { name: 'Edit Week 1 Update' }),
+    ).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
     await user.click(
       screen.getByRole('button', { name: 'More actions for Week 1' }),
     );
