@@ -1771,6 +1771,21 @@ function MentorUpdateTable({
       cell: ({ row }) => <UpdateStatus row={row.original} />,
     },
     {
+      id: 'submitted',
+      header: 'Submitted',
+      // Fits a date and time, like Last Updated.
+      meta: { width: 8.5 },
+      // When the student first posted the update, not when they last edited it.
+      accessorFn: (row) => row.update?.createdAt ?? '',
+      enableColumnFilter: false,
+      cell: ({ row }) =>
+        row.original.update ? (
+          formatDateTime(row.original.update.createdAt)
+        ) : (
+          <Dash />
+        ),
+    },
+    {
       id: 'hours',
       header: 'Hours',
       meta: { width: 6 },
@@ -2035,7 +2050,7 @@ function MentorUpdateRowActions({
           ) : null}
           {update || row.original.weekNumber ? (
             <DropdownMenuItem onClick={() => setOpen(true)}>
-              <IconEdit size={17} aria-hidden="true" /> Edit Notes
+              <IconEdit size={17} aria-hidden="true" /> Edit Mark and Comment
             </DropdownMenuItem>
           ) : null}
           {canUnlock ? (
@@ -2351,7 +2366,7 @@ function MarkDialog({
   };
   return (
     <FormDialog
-      title={`Edit Notes · ${update.student.name}`}
+      title={`Edit Mark and Comment · ${update.student.name}`}
       description={label}
       open
       onOpenChange={(next) => {
@@ -2548,7 +2563,7 @@ function MentorReportsTable({
   // can run long, along the bottom of the row. Headings show on wide
   // screens; stacked rows label each cell instead.
   const studentRowClass =
-    'grid gap-3 p-4 min-[56rem]:grid-cols-[minmax(0,1.4fr)_repeat(6,minmax(0,1fr))] min-[56rem]:gap-x-4';
+    'grid gap-3 p-4 min-[56rem]:grid-cols-[minmax(0,1.4fr)_repeat(7,minmax(0,1fr))] min-[56rem]:gap-x-4';
   const cellClass =
     'grid content-start gap-1 min-[56rem]:border-l min-[56rem]:pl-4';
   // Sub-table headings match the table's own column headings.
@@ -2570,6 +2585,7 @@ function MentorReportsTable({
           <h2 className={headingClass}>Student</h2>
           <h2 className={cn(headingClass, 'pl-4')}>Level</h2>
           <h2 className={cn(headingClass, 'pl-4')}>Status</h2>
+          <h2 className={cn(headingClass, 'pl-4')}>Submitted</h2>
           <h2 className={cn(headingClass, 'pl-4')}>Hours</h2>
           <h2 className={cn(headingClass, 'pl-4')}>LeetCodes</h2>
           <h2 className={cn(headingClass, 'pl-4')}>Mocks</h2>
@@ -2607,6 +2623,14 @@ function MentorReportsTable({
                         {status}
                       </StatusBadge>
                     </span>
+                  ) : (
+                    <Dash />
+                  )}
+                </div>
+                <div className={cn(cellClass, 'tabular-nums')}>
+                  <h3 className={cellHeadingClass}>Submitted</h3>
+                  {student.postedAt ? (
+                    formatDateTime(student.postedAt)
                   ) : (
                     <Dash />
                   )}

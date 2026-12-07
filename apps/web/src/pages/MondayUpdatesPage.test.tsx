@@ -32,6 +32,7 @@ import {
   useSeasonWeeks,
 } from '@/api/queries';
 import { MondayUpdatesPage } from '@/pages/MondayUpdatesPage';
+import { formatDateTime } from '@/utils';
 import type { CurrentUser, Person } from '@/types';
 
 vi.mock('@/api/client', () => ({ apiRequest: vi.fn() }));
@@ -618,6 +619,13 @@ describe('mentor Monday Updates', () => {
     expect(
       within(table).queryByRole('columnheader', { name: 'Week' }),
     ).not.toBeInTheDocument();
+    // Each row shows when the student first posted their update.
+    expect(
+      within(table).getByRole('columnheader', { name: 'Submitted' }),
+    ).toBeInTheDocument();
+    expect(
+      within(firstRow).getByText(formatDateTime('2026-10-05T02:00:00Z')),
+    ).toBeInTheDocument();
     // The week picker sits in the toolbar.
     expect(
       screen.getByRole('combobox', { name: 'Program week' }),
@@ -659,7 +667,7 @@ describe('mentor Monday Updates', () => {
       within(firstRow).getByRole('button', { name: /^More actions for/ }),
     );
     await user.click(
-      await screen.findByRole('menuitem', { name: 'Edit Notes' }),
+      await screen.findByRole('menuitem', { name: 'Edit Mark and Comment' }),
     );
     const dialog = await screen.findByRole('dialog');
     const markField = within(dialog).getByRole('combobox', {
@@ -793,6 +801,10 @@ describe('reviewer Monday Updates', () => {
     expect(within(table).getByText('No update this week.')).toBeInTheDocument();
     // Due today, the unposted week is not yet overdue.
     expect(within(table).getByText('Pending')).toBeInTheDocument();
+    // The posted week shows when it was submitted.
+    expect(
+      within(table).getByText(formatDateTime('2026-11-08T22:00:00Z')),
+    ).toBeInTheDocument();
     // Counts turn green against each student's own targets: 2 Easy meets
     // theirs of 2, while 2 mocks fall short of 3.
     expect(within(table).getByLabelText('2 Easy, target met')).toHaveClass(
