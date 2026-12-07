@@ -38,10 +38,10 @@ test('Monday reminder clears after the fixed weekly report is submitted; missed 
     .getByRole('button', { name: 'Post Update', exact: true })
     .click();
   await expect(dialog).toHaveCount(0);
-  // Week 2 is done, so the header offers the current week, which can be
-  // written as it goes.
+  // Week 2 is done, so the header offers the earliest week still to write:
+  // the missed Week 1, not the current Week 3.
   await expect(
-    page.getByRole('button', { name: 'Write Week 3 Update' }),
+    page.getByRole('button', { name: 'Write Week 1 Update' }),
   ).toBeVisible();
   await page.goto('/dashboard');
   await expect(

@@ -349,14 +349,21 @@ export function MondayUpdatesPage() {
       } satisfies StudentUpdateRow;
     })
     .reverse();
-  // The week to write next: the one a reminder linked to, else the latest
-  // completed week without an update.
+  // The week to write next: the one a reminder linked to, else the earliest
+  // week without an update, up to the current week (never a future one).
   const writable = (week: MondayUpdateRange) =>
     !updateFor(week) && !lockedFor(actor.id, week);
   const linkedWeek = startedWeeks.find(
     (week) => week.id === searchParams.get('week') && writable(week),
   );
-  const writeWeek = linkedWeek ?? [...startedWeeks].reverse().find(writable);
+  const writeWeek = linkedWeek ?? startedWeeks.find(writable);
+  // With every week up to the current one written, the next to write is next
+  // week, so the header edits the current week's update instead.
+  const currentWeek = startedWeeks.at(-1);
+  const editUpdate =
+    !writeWeek && currentWeek && !lockedFor(actor.id, currentWeek)
+      ? updateFor(currentWeek)
+      : undefined;
   const canPost = season.status === 'open' && membership?.state === 'active';
   // Mentors and coordinators pick the season here rather than switching
   // workspace: Directors and System Admins can open any season, everyone else
@@ -526,6 +533,18 @@ export function MondayUpdatesPage() {
               week={writeWeek}
               student={actor}
               defaultOpen={writeWeek.id === searchParams.get('week')}
+            />
+          ) : experience === 'student' &&
+            canPost &&
+            currentWeek &&
+            editUpdate ? (
+            <WriteUpdateButton
+              key={currentWeek.id}
+              seasonId={season.id}
+              week={currentWeek}
+              student={actor}
+              existing={editUpdate}
+              defaultOpen={false}
             />
           ) : canSwitchView ? (
             <div role="group" aria-label="Updates view" className="flex gap-2">
@@ -1077,15 +1096,22 @@ function StudentUpdateRowActions({
 }
 
 /** The header's button for the next week to write, opening its dialog. */
+/**
+ * The header's button: write the next week, or, with every week up to the
+ * current one written, edit the current week's update.
+ */
 function WriteUpdateButton({
   seasonId,
   week,
   student,
+  existing,
   defaultOpen,
 }: {
   seasonId: string;
   week: MondayUpdateRange & { number: number };
   student: MondayUpdate['student'];
+  /** The week's posted update, to edit rather than write. */
+  existing?: MondayUpdate;
   defaultOpen: boolean;
 }) {
   // A reminder links here with its week, so that week opens straight away.
@@ -1093,7 +1119,15 @@ function WriteUpdateButton({
   return (
     <>
       <Button type="button" onClick={() => setOpen(true)}>
-        <IconPencil aria-hidden="true" /> Write Week {week.number} Update
+        {existing ? (
+          <>
+            <IconEdit aria-hidden="true" /> Edit Week {week.number} Update
+          </>
+        ) : (
+          <>
+            <IconPencil aria-hidden="true" /> Write Week {week.number} Update
+          </>
+        )}
       </Button>
       {open ? (
         <MondayUpdateDialog
@@ -1103,6 +1137,7 @@ function WriteUpdateButton({
           range={week}
           weekNumber={week.number}
           student={student}
+          existing={existing}
         />
       ) : null}
     </>
@@ -2074,7 +2109,8 @@ function MentorUpdateRowActions({
           seasonId={seasonId}
           student={student}
           range={range}
-          updateId={update?.id}
+          posted={update}
+          targets={row.original.targets}
           mentorId={mentorId}
           current={ownMark ?? undefined}
           kicked={row.original.status === 'Kicked'}
@@ -2288,6 +2324,60 @@ function NotMarked({ kicked }: { kicked: boolean }) {
 }
 
 /**
+ * The student's update inside the mark dialog: their activity for the week
+ * and what they wrote, scrolling on its own beside the mark on wide screens
+ * so a long update never pushes the comment out of view.
+ */
+function MarkDialogUpdate({
+  update,
+  student,
+  targets,
+}: {
+  update: MondayUpdate;
+  student: { name: string };
+  targets?: WeeklyTargets;
+}) {
+  return (
+    <section
+      aria-label={`${student.name}'s update`}
+      className="grid content-start gap-4 rounded-lg border bg-card p-4 min-[56rem]:max-h-[70svh] min-[56rem]:overflow-y-auto"
+    >
+      <h3 className={subTitleClass}>Student Update</h3>
+      <dl className="grid grid-cols-3 gap-3 text-sm">
+        <div className="grid content-start gap-1">
+          <dt className={detailLabelClass}>Hours</dt>
+          <dd>
+            <HoursCell hours={update.hours} target={targets?.hours} />
+          </dd>
+        </div>
+        <div className="grid content-start gap-1">
+          <dt className={detailLabelClass}>LeetCodes</dt>
+          <dd>
+            <SolvedByDifficulty activity={update.activity} targets={targets} />
+          </dd>
+        </div>
+        <div className="grid content-start gap-1">
+          <dt className={detailLabelClass}>Mock Interviews</dt>
+          <dd>
+            <MockCountCell
+              count={update.activity.mocks.length}
+              target={targets?.mocks}
+            />
+          </dd>
+        </div>
+      </dl>
+      <div className="grid gap-1 border-t border-border pt-3">
+        <h4 className={detailLabelClass}>What They Wrote</h4>
+        <RichTextContent
+          html={update.contentHtml}
+          empty="No written content."
+        />
+      </div>
+    </section>
+  );
+}
+
+/**
  * Adds or edits the signed-in mentor's mark and comment on an update. A mark
  * cannot be saved without a comment.
  */
@@ -2295,7 +2385,8 @@ function MarkDialog({
   seasonId,
   student,
   range,
-  updateId,
+  posted,
+  targets,
   mentorId,
   current,
   kicked = false,
@@ -2304,8 +2395,13 @@ function MarkDialog({
   seasonId: string;
   student: { id: string; name: string };
   range: MondayUpdateRange;
-  /** The posted update to mark; without one, the week itself is marked. */
-  updateId?: string;
+  /**
+   * The posted update to mark, shown beside the mark so the mentor can read
+   * it while writing; without one, the week itself is marked.
+   */
+  posted?: MondayUpdate;
+  /** The student's weekly targets, to colour the update's activity. */
+  targets?: WeeklyTargets;
   mentorId: string;
   current?: { mark: MondayUpdateMark; commentHtml?: string | null };
   /**
@@ -2322,6 +2418,7 @@ function MarkDialog({
   const [comment, setComment] = useState(current?.commentHtml ?? '');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const updateId = posted?.id;
   const label = updateRangeLabel(range);
   const update = {
     id: updateId ?? `${student.id}:${range.startDate}`,
@@ -2405,74 +2502,91 @@ function MarkDialog({
       onOpenChange={(next) => {
         if (!pending) onOpenChange(next);
       }}
+      contentClassName={
+        posted ? 'max-h-[90svh] overflow-y-auto sm:max-w-5xl' : undefined
+      }
     >
-      <div className="grid gap-4">
-        {kicked ? (
-          <InlineNotice>
-            {update.student.name} was kicked, so they owe no update. Mark the
-            week Kicked and say why in the comment.
-          </InlineNotice>
+      <div
+        className={cn(
+          'grid gap-6',
+          posted && 'min-[56rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]',
+        )}
+      >
+        {posted ? (
+          <MarkDialogUpdate
+            update={posted}
+            student={update.student}
+            targets={targets}
+          />
         ) : null}
-        <Field>
-          <FieldLabel htmlFor={`monday-mark-${update.id}`}>
-            Mark for {update.student.name}
-          </FieldLabel>
-          <Select
-            items={items}
-            value={mark}
-            onValueChange={(value) =>
-              setMark((value ?? '') as MondayUpdateMark | '')
+        <div className="grid content-start gap-4">
+          {kicked ? (
+            <InlineNotice>
+              {update.student.name} was kicked, so they owe no update. Mark the
+              week Kicked and say why in the comment.
+            </InlineNotice>
+          ) : null}
+          <Field>
+            <FieldLabel htmlFor={`monday-mark-${update.id}`}>
+              Mark for {update.student.name}
+            </FieldLabel>
+            <Select
+              items={items}
+              value={mark}
+              onValueChange={(value) =>
+                setMark((value ?? '') as MondayUpdateMark | '')
+              }
+            >
+              <SelectTrigger id={`monday-mark-${update.id}`} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {items.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      <span
+                        className={`size-2 shrink-0 self-center rounded-full ${
+                          item.value
+                            ? markTone[item.value].dot
+                            : 'border border-border-strong'
+                        }`}
+                        aria-hidden
+                      />
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </Field>
+          <RichTextEditor
+            id={`monday-mark-comment-${update.id}`}
+            label={`Comment for ${update.student.name}`}
+            labelHint={
+              <span className="text-sm">
+                <LabelHint>required</LabelHint>
+              </span>
             }
-          >
-            <SelectTrigger id={`monday-mark-${update.id}`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {items.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    <span
-                      className={`size-2 shrink-0 self-center rounded-full ${
-                        item.value
-                          ? markTone[item.value].dot
-                          : 'border border-border-strong'
-                      }`}
-                      aria-hidden
-                    />
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </Field>
-        <RichTextEditor
-          id={`monday-mark-comment-${update.id}`}
-          label={`Comment for ${update.student.name}`}
-          labelHint={
-            <span className="text-sm">
-              <LabelHint>required</LabelHint>
-            </span>
-          }
-          value={comment}
-          onChange={setComment}
-        />
-        {error ? (
-          <InlineNotice tone="warning">
-            <span role="alert">{error}</span>
-          </InlineNotice>
-        ) : null}
-        <div className="button-group">
-          <DialogCancel />
-          <Button
-            type="button"
-            disabled={
-              pending || unchanged || commentMissing || (!mark && !current)
-            }
-            onClick={() => void save()}
-          >
-            {pending ? 'Saving…' : 'Save Mark'}
-          </Button>
+            value={comment}
+            onChange={setComment}
+          />
+          {error ? (
+            <InlineNotice tone="warning">
+              <span role="alert">{error}</span>
+            </InlineNotice>
+          ) : null}
+          <div className="button-group">
+            <DialogCancel />
+            <Button
+              type="button"
+              disabled={
+                pending || unchanged || commentMissing || (!mark && !current)
+              }
+              onClick={() => void save()}
+            >
+              {pending ? 'Saving…' : 'Save Mark'}
+            </Button>
+          </div>
         </div>
       </div>
     </FormDialog>
