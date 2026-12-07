@@ -46,6 +46,15 @@ func main() {
 		logger.Info("rate limits overridden", "read", rateLimits.Read, "write", rateLimits.Write, "sensitive", rateLimits.Sensitive)
 	}
 
+	mondayLateLock, err := boolFromEnv(os.Getenv, "EXPERIMENTAL_MONDAY_LATE_LOCK")
+	if err != nil {
+		logger.Error("invalid experimental configuration", "error", err)
+		os.Exit(1)
+	}
+	if mondayLateLock {
+		logger.Info("experimental: late Monday updates lock until a mentor unlocks them")
+	}
+
 	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
 		logger.Error("DATABASE_URL is required")
@@ -101,6 +110,7 @@ func main() {
 		GetMFAConfigured:   authClient.GetMFAConfigured,
 		RateLimits:         rateLimits,
 		Canary:             appEnv == "canary",
+		MondayLateLock:     mondayLateLock,
 	})
 	apiHandler := app.Handler()
 
@@ -176,6 +186,20 @@ func rateLimitsFromEnv(getenv func(string) string) (ratelimit.Limits, error) {
 		*setting.target = value
 	}
 	return limits, nil
+}
+
+// boolFromEnv reads an optional true/false switch. Unset is false; a set but
+// unrecognised value is an error rather than a silent default.
+func boolFromEnv(getenv func(string) string, key string) (bool, error) {
+	raw := strings.TrimSpace(getenv(key))
+	if raw == "" {
+		return false, nil
+	}
+	value, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, errors.New(key + " must be true or false")
+	}
+	return value, nil
 }
 
 func env(k, f string) string {

@@ -234,7 +234,12 @@ function renderPage() {
   );
 }
 
+afterEach(() => vi.unstubAllEnvs());
+
 beforeEach(() => {
+  // Locking late weeks is experimental and off by default; most of these
+  // tests cover it on, and 'keeps a missed week open...' the default.
+  vi.stubEnv('VITE_EXPERIMENTAL_MONDAY_LATE_LOCK', 'true');
   vi.mocked(apiRequest).mockReset();
   vi.mocked(apiRequest).mockResolvedValue({});
   vi.mocked(useSeasons).mockReturnValue(
@@ -1052,6 +1057,44 @@ describe('fixed weekly submissions', () => {
       endDate: '2025-01-12',
       contentHtml: '',
     });
+  });
+  it('keeps a missed week open when the late lock is off', async () => {
+    vi.stubEnv('VITE_EXPERIMENTAL_MONDAY_LATE_LOCK', 'false');
+    vi.mocked(useSeasonWeeks).mockReturnValue(
+      queryResult<ReturnType<typeof useSeasonWeeks>>({
+        items: [
+          {
+            ...week,
+            id: 'late',
+            number: 1,
+            startAt: '2025-01-06T00:00:00+10:30',
+            endAt: '2025-01-12T23:59:59+10:30',
+          },
+          { ...week, number: 2 },
+        ],
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    // No unlocks are fetched, and the overdue week has no lock beside it.
+    expect(vi.mocked(useMondayUpdateUnlocks)).toHaveBeenLastCalledWith(
+      undefined,
+    );
+    expect(
+      screen.queryByRole('button', { name: /^Locked/ }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: 'More actions for Week 1' }),
+    );
+    expect(
+      screen.queryByRole('menuitem', { name: 'Request Unlock' }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Write Update' }),
+    );
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'This week is past its due date, so it will be marked late.',
+    );
   });
   it('keeps closed seasons read-only', () => {
     vi.mocked(useSeasons).mockReturnValue(

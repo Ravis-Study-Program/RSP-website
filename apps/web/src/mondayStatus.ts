@@ -27,6 +27,16 @@ export function dueDateKey(range: MondayUpdateRange) {
   return monday.toISOString().slice(0, 10);
 }
 
+/**
+ * Experimental: whether a week past its due date locks until the student's
+ * mentor unlocks it. Off unless the build sets
+ * VITE_EXPERIMENTAL_MONDAY_LATE_LOCK=true, in step with the API's
+ * EXPERIMENTAL_MONDAY_LATE_LOCK. Off, late weeks stay open and are marked late.
+ */
+export function mondayLateLockEnabled() {
+  return import.meta.env.VITE_EXPERIMENTAL_MONDAY_LATE_LOCK === 'true';
+}
+
 /** Whether a date is past the week's due date, in Adelaide. */
 export function pastDue(
   range: MondayUpdateRange,

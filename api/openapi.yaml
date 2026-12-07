@@ -2418,7 +2418,7 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
     post:
       operationId: createMondayUpdateUnlock
-      description: A student asks to unlock a week past its due date and gives a reason. With studentId a mentor of that student or a coordinator unlocks the week directly and approves any pending request.
+      description: A student asks to unlock a week past its due date and gives a reason. With studentId a mentor of that student or a coordinator unlocks the week directly and approves any pending request. Experimental; answers 404 unless the API sets EXPERIMENTAL_MONDAY_LATE_LOCK=true.
       requestBody:
         {
           required: true,
@@ -2447,6 +2447,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /seasons/{id}/monday-update-unlocks/{unlockId}/decision:
@@ -2460,7 +2461,7 @@ paths:
         }
     post:
       operationId: decideMondayUpdateUnlock
-      description: The student's mentor or a coordinator approves or declines a pending request.
+      description: The student's mentor or a coordinator approves or declines a pending request. Experimental; answers 404 unless the API sets EXPERIMENTAL_MONDAY_LATE_LOCK=true.
       requestBody:
         {
           required: true,
@@ -2503,7 +2504,7 @@ paths:
         }
     post:
       operationId: relockMondayUpdate
-      description: The student's mentor or a coordinator relocks an approved late Monday update.
+      description: The student's mentor or a coordinator relocks an approved late Monday update. Experimental; answers 404 unless the API sets EXPERIMENTAL_MONDAY_LATE_LOCK=true.
       responses:
         default: { $ref: '#/components/responses/Error' }
         '200':

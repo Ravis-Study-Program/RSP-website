@@ -38,8 +38,8 @@ test('Monday reminder clears after the fixed weekly report is submitted; missed 
     .getByRole('button', { name: 'Post Update', exact: true })
     .click();
   await expect(dialog).toHaveCount(0);
-  // Week 2 is done and the missed Week 1 is locked, so the header offers the
-  // current week, which can be written as it goes.
+  // Week 2 is done, so the header offers the current week, which can be
+  // written as it goes.
   await expect(
     page.getByRole('button', { name: 'Write Week 3 Update' }),
   ).toBeVisible();
@@ -48,22 +48,24 @@ test('Monday reminder clears after the fixed weekly report is submitted; missed 
     page.getByRole('heading', { name: 'Welcome, Avery.' }),
   ).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
-  // The student asks their mentor to unlock it, with a reason.
+  // The missed Week 1 stays open (locking late weeks is experimental and off
+  // by default) and is marked late if written now.
   await page.goto('/seasons/summer-2025-26/monday-updates');
   await page.getByRole('button', { name: 'More actions for Week 1' }).click();
   await expect(
-    page.getByRole('menuitem', { name: 'Write Update' }),
+    page.getByRole('menuitem', { name: 'Request Unlock' }),
   ).toHaveCount(0);
-  await page.getByRole('menuitem', { name: 'Request Unlock' }).click();
-  dialog = page.getByRole('dialog', { name: 'Request Unlock · Week 1' });
-  await dialog.getByRole('textbox', { name: 'Reason' }).fill('I was sick.');
-  await dialog.getByRole('button', { name: 'Send Request' }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByText('Unlock requested')).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Write Update' }).click();
+  dialog = page.getByRole('dialog', { name: 'Week 1 Update' });
+  await expect(dialog).toContainText(
+    'This week is past its due date, so it will be marked late.',
+  );
   await page.screenshot({
-    path: testInfo.outputPath('late-week-requested.png'),
+    path: testInfo.outputPath('late-week-open.png'),
     fullPage: true,
   });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
   // The week due now can still be edited.
   await page.getByRole('button', { name: 'More actions for Week 2' }).click();
   await page.getByRole('menuitem', { name: 'Edit Update' }).click();

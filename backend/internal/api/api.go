@@ -46,6 +46,10 @@ type Config struct {
 	RateLimits ratelimit.Limits
 	// Canary enables self-service role changes for pre-production testing.
 	Canary bool
+	// MondayLateLock is experimental: it locks a Monday update past its due
+	// date until the student's mentor unlocks it. Off, late weeks stay open
+	// and the unlock endpoints answer 404.
+	MondayLateLock bool
 }
 
 // API connects HTTP handlers to authentication, application services, and storage.
@@ -70,6 +74,7 @@ type API struct {
 	mockRules            mockinterviews.Service
 	sanitizeHTML         func(string) string
 	canary               bool
+	mondayLateLock       bool
 	// afterCommit, set while an import runs in one transaction, collects the
 	// emails to send once it has been saved.
 	afterCommit *[]func(*API)
@@ -107,6 +112,7 @@ func New(c Config) *API {
 		mockRules:            mockinterviews.Service{Sanitize: cleaner.String},
 		sanitizeHTML:         cleaner.String,
 		canary:               c.Canary,
+		mondayLateLock:       c.MondayLateLock,
 	}
 }
 

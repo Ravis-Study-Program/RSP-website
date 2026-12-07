@@ -379,10 +379,11 @@ func (a *API) getMondayUpdateActivity(w http.ResponseWriter, r *http.Request) {
 // mondayNow is the clock the late lock reads; tests pin it.
 var mondayNow = time.Now
 
-// mondayUpdateUnlocked writes a 409 and returns false when a week is past its
-// due date and the student's mentor has not unlocked it.
+// mondayUpdateUnlocked writes a 409 and returns false when the experimental
+// late lock is on, a week is past its due date and the student's mentor has
+// not unlocked it.
 func (a *API) mondayUpdateUnlocked(w http.ResponseWriter, r *http.Request, seasonID, studentID, startDate, endDate string) bool {
-	if !program.MondayUpdatePastDue(endDate, mondayNow()) {
+	if !a.mondayLateLock || !program.MondayUpdatePastDue(endDate, mondayNow()) {
 		return true
 	}
 	approved, err := a.db.HasApprovedMondayUpdateUnlock(r.Context(), seasonID, studentID, startDate)
@@ -395,6 +396,18 @@ func (a *API) mondayUpdateUnlocked(w http.ResponseWriter, r *http.Request, seaso
 		return false
 	}
 	return true
+}
+
+// withMondayLateLock answers 404 for the unlock writes while the experimental
+// late lock is off: with nothing locked there is nothing to unlock.
+func (a *API) withMondayLateLock(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !a.mondayLateLock {
+			writeErrorResponse(w, http.StatusNotFound, "Late Monday updates are not locked, so there is nothing to unlock.")
+			return
+		}
+		next(w, r)
+	}
 }
 
 type createMondayUpdateUnlockRequest struct {
