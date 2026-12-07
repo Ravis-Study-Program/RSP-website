@@ -7,12 +7,12 @@ import { calendarDateKey } from '@/utils';
  * Updates page and the student lists.
  */
 export type StudentUpdateStatus =
-  'Submitted' | 'Submitted (Late)' | 'Not submitted' | 'Overdue' | 'Kicked';
+  'Submitted' | 'Late' | 'Pending' | 'Overdue' | 'Kicked';
 
 export const updateStatusTones: Record<StudentUpdateStatus, BadgeTone> = {
   Submitted: 'success',
-  'Submitted (Late)': 'success',
-  'Not submitted': 'warning',
+  Late: 'success',
+  Pending: 'warning',
   Overdue: 'danger',
   Kicked: 'danger',
 };
@@ -62,7 +62,7 @@ export function weekStatus(
   update?: { createdAt: string; editedAt?: string | null },
   kickedAt?: string | null,
 ): StudentUpdateStatus {
-  if (update) return isLate(update, range) ? 'Submitted (Late)' : 'Submitted';
+  if (update) return isLate(update, range) ? 'Late' : 'Submitted';
   if (kickedAt) return 'Kicked';
-  return pastDue(range) ? 'Overdue' : 'Not submitted';
+  return pastDue(range) ? 'Overdue' : 'Pending';
 }

@@ -827,8 +827,8 @@ function StudentUpdateTableBody({
         width: statusColumnWidth(),
         filterOptions: [
           { label: 'Submitted', value: 'Submitted' },
-          { label: 'Submitted (Late)', value: 'Submitted (Late)' },
-          { label: 'Not submitted', value: 'Not submitted' },
+          { label: 'Late', value: 'Late' },
+          { label: 'Pending', value: 'Pending' },
           { label: 'Overdue', value: 'Overdue' },
         ],
       },
@@ -1486,11 +1486,12 @@ function WeekSelect({
 }
 
 /**
- * The Status column fits Submitted (Late), and with the experimental late
- * lock on, Unlock requested beside it, so the tables stay within the page.
+ * The Status column fits its longest badge, Submitted, and with the
+ * experimental late lock on, Unlock requested beside it, so the tables stay
+ * within the page.
  */
 function statusColumnWidth() {
-  return mondayLateLockEnabled() ? 17.5 : 9;
+  return mondayLateLockEnabled() ? 14 : 7;
 }
 
 /** A week's status, with its unlock request or unlock beside it. */
@@ -2531,7 +2532,7 @@ function MentorReportsTable({
       accessorFn: (report) =>
         report.students.filter((student) => {
           const status = statusOf(student);
-          return status === 'Submitted (Late)' || status === 'Overdue';
+          return status === 'Late' || status === 'Overdue';
         }).length,
     },
     {

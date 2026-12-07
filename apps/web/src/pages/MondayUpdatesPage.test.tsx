@@ -385,7 +385,7 @@ describe('student Monday Updates', () => {
     const table = screen.getByRole('table');
     const [, weekRow, earlierRow] = within(table).getAllByRole('row');
     expect(within(weekRow).getByText('Week 2')).toBeInTheDocument();
-    expect(within(weekRow).getByText('Not submitted')).toBeInTheDocument();
+    expect(within(weekRow).getByText('Pending')).toBeInTheDocument();
     expect(within(earlierRow).getByText('Submitted')).toBeInTheDocument();
 
     // A posted update expands to the same summary mentors see, not the
@@ -792,7 +792,7 @@ describe('reviewer Monday Updates', () => {
     expect(within(table).getByText('Solid progress.')).toBeInTheDocument();
     expect(within(table).getByText('No update this week.')).toBeInTheDocument();
     // Due today, the unposted week is not yet overdue.
-    expect(within(table).getByText('Not submitted')).toBeInTheDocument();
+    expect(within(table).getByText('Pending')).toBeInTheDocument();
     // Counts turn green against each student's own targets: 2 Easy meets
     // theirs of 2, while 2 mocks fall short of 3.
     expect(within(table).getByLabelText('2 Easy, target met')).toHaveClass(
@@ -998,7 +998,7 @@ describe('fixed weekly submissions', () => {
     expect(within(table).queryByText('Week 3')).not.toBeInTheDocument();
     // The latest week is still due; the earlier missed one is overdue.
     const [, latestRow, missedRow] = within(table).getAllByRole('row');
-    expect(within(latestRow).getByText('Not submitted')).toBeInTheDocument();
+    expect(within(latestRow).getByText('Pending')).toBeInTheDocument();
     expect(within(missedRow).getByText('Overdue')).toBeInTheDocument();
     // Locked: the student asks for an unlock, with a reason.
     await user.click(
