@@ -158,7 +158,7 @@ func TestMondayMarkRejectsWithdrawnReassignedAndClosedSeasonMentors(t *testing.T
 		fixture := newMondayUpdateFixture(t)
 		update := createMondayUpdateRange(t, fixture, "cohort", weekStart, weekEnd, "<p>Final week</p>")
 		updateMarkPath := mondayUpdatesPath() + "/" + update.ID + "/mark"
-		if res := testRequest(t, fixture.handler, http.MethodPut, updateMarkPath, "mentor", `{"mark":"on_track"}`); res.Code != http.StatusOK {
+		if res := testRequest(t, fixture.handler, http.MethodPut, updateMarkPath, "mentor", `{"mark":"on_track","commentHtml":"<p>Steady week.</p>"}`); res.Code != http.StatusOK {
 			t.Fatalf("open mark status=%d body=%s", res.Code, res.Body)
 		}
 

@@ -680,6 +680,11 @@ describe('mentor Monday Updates', () => {
     expect(commentField).toHaveValue('<p>Good week.</p>');
     await user.click(markField);
     await user.click(await screen.findByRole('option', { name: 'At risk' }));
+    // A mark cannot be saved without a comment.
+    fireEvent.change(commentField, { target: { value: '<p></p>' } });
+    expect(
+      within(dialog).getByRole('button', { name: 'Save Mark' }),
+    ).toBeDisabled();
     fireEvent.change(commentField, {
       target: { value: '<p>Needs a check-in.</p>' },
     });
