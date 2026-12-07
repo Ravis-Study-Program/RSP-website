@@ -899,6 +899,116 @@ describe('kicked students', () => {
     expect(within(table).queryByText('Overdue')).not.toBeInTheDocument();
     expect(within(table).queryByText('Pending')).not.toBeInTheDocument();
   });
+
+  it('still take the Kicked mark and a comment from their mentor', async () => {
+    vi.mocked(useCurrentUser).mockReturnValue(
+      queryResult<ReturnType<typeof useCurrentUser>>(
+        userWith({
+          id: 'mentor-1',
+          name: 'Mentor One',
+          seasonRoles: [
+            {
+              seasonId: 'season-1',
+              seasonSlug: 'season-one',
+              role: 'mentor',
+              state: 'active',
+            },
+          ],
+        }),
+      ),
+    );
+    vi.mocked(useMondayUpdates).mockReturnValue(
+      queryResult<ReturnType<typeof useMondayUpdates>>({ items: [] }),
+    );
+    vi.mocked(useMondayMentorReports).mockReturnValue(
+      queryResult<ReturnType<typeof useMondayMentorReports>>([
+        {
+          mentor: {
+            id: 'mentor-1',
+            slug: 'mentor-one',
+            name: 'Mentor One',
+            avatarUrl: null,
+          },
+          startDate: range.startDate,
+          endDate: range.endDate,
+          students: [
+            {
+              student: {
+                id: 'student-2',
+                slug: 'zara-khan',
+                name: 'Zara Khan',
+                avatarUrl: null,
+              },
+              studentLevel: 'beginner',
+              kickedAt: '2026-11-10T00:00:00Z',
+              targets: { hours: 30, easy: 3, medium: 5, hard: 2, mocks: 4 },
+              updateId: null,
+              postedAt: null,
+              editedAt: null,
+              hours: null,
+              leetcodeCounts: { easy: 0, medium: 0, hard: 0 },
+              mockCount: 0,
+              mark: null,
+              commentHtml: null,
+            },
+          ],
+        },
+      ]),
+    );
+
+    const user = userEvent.setup();
+    renderPage();
+    const table = screen.getByRole('table');
+    const row = within(table)
+      .getAllByRole('row')
+      .find((item) => within(item).queryByText('Zara Khan'))!;
+    expect(within(row).getByText('Kicked')).toBeInTheDocument();
+    expect(within(row).getByText('Not marked')).toBeInTheDocument();
+
+    await user.click(
+      within(row).getByRole('button', { name: /^More actions for Zara Khan/ }),
+    );
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Edit Mark and Comment' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(
+      'Zara Khan was kicked, so they owe no update.',
+    );
+    // The week starts on the Kicked mark, the only mark it can take, and
+    // cannot be saved without a comment.
+    const markField = within(dialog).getByRole('combobox', {
+      name: 'Mark for Zara Khan',
+    });
+    expect(markField).toHaveTextContent('Kicked');
+    await user.click(markField);
+    expect(
+      (await screen.findAllByRole('option')).map((item) => item.textContent),
+    ).toEqual(['Not marked', 'Kicked']);
+    await user.keyboard('{Escape}');
+    const save = within(dialog).getByRole('button', { name: 'Save Mark' });
+    expect(save).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText('Comment for Zara Khan'), {
+      target: { value: '<p>Stopped attending.</p>' },
+    });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(1));
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/seasons/season-1/monday-week-marks',
+      {
+        method: 'PUT',
+        body: JSON.stringify({
+          studentId: 'student-2',
+          startDate: range.startDate,
+          endDate: range.endDate,
+          mark: 'kicked',
+          commentHtml: '<p>Stopped attending.</p>',
+        }),
+      },
+    );
+  });
 });
 
 describe('Monday update access', () => {

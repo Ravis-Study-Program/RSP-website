@@ -119,6 +119,7 @@ import {
   type WeeklyTargets,
 } from '@/utils';
 import { MarkBadge } from '@/components/MondayMark';
+import { isBlankRichText } from '@/richText';
 import { markLabel, markOptions, markTone } from '@/mondayMarks';
 
 type Experience = 'student' | 'mentor' | 'reviewer';
@@ -1856,7 +1857,7 @@ function MentorUpdateTable({
         return mark ? (
           <MarkBadge mark={mark.mark} />
         ) : (
-          <StatusBadge tone="muted">Not marked</StatusBadge>
+          <NotMarked kicked={row.original.status === 'Kicked'} />
         );
       },
     },
@@ -2076,6 +2077,7 @@ function MentorUpdateRowActions({
           updateId={update?.id}
           mentorId={mentorId}
           current={ownMark ?? undefined}
+          kicked={row.original.status === 'Kicked'}
           onOpenChange={setOpen}
         />
       ) : null}
@@ -2275,6 +2277,16 @@ function UnlockRequestsTable({
   );
 }
 
+/**
+ * A week with no mark. A kicked student's week still needs one, the Kicked
+ * mark, so it is flagged in yellow rather than greyed out.
+ */
+function NotMarked({ kicked }: { kicked: boolean }) {
+  return (
+    <StatusBadge tone={kicked ? 'warning' : 'muted'}>Not marked</StatusBadge>
+  );
+}
+
 /** Adds or edits the signed-in mentor's mark and comment on an update. */
 function MarkDialog({
   seasonId,
@@ -2283,6 +2295,7 @@ function MarkDialog({
   updateId,
   mentorId,
   current,
+  kicked = false,
   onOpenChange,
 }: {
   seasonId: string;
@@ -2292,10 +2305,17 @@ function MarkDialog({
   updateId?: string;
   mentorId: string;
   current?: { mark: MondayUpdateMark; commentHtml?: string | null };
+  /**
+   * The week reads as Kicked: the student owes no update, but the mentor
+   * still marks it Kicked and says why in the comment.
+   */
+  kicked?: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const queryClient = useQueryClient();
-  const [mark, setMark] = useState<MondayUpdateMark | ''>(current?.mark ?? '');
+  const [mark, setMark] = useState<MondayUpdateMark | ''>(
+    current?.mark ?? (kicked ? 'kicked' : ''),
+  );
   const [comment, setComment] = useState(current?.commentHtml ?? '');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -2308,6 +2328,12 @@ function MarkDialog({
   // choice matches the saved one.
   const unchanged =
     mark === (current?.mark ?? '') && comment === (current?.commentHtml ?? '');
+  const items = kicked
+    ? markSelectItems.filter(
+        (item) => item.value === '' || item.value === 'kicked',
+      )
+    : markSelectItems;
+  const commentMissing = kicked && mark !== '' && isBlankRichText(comment);
   const save = async () => {
     setPending(true);
     setError('');
@@ -2377,12 +2403,18 @@ function MarkDialog({
       }}
     >
       <div className="grid gap-4">
+        {kicked ? (
+          <InlineNotice>
+            {update.student.name} was kicked, so they owe no update. Mark the
+            week Kicked and say why in the comment.
+          </InlineNotice>
+        ) : null}
         <Field>
           <FieldLabel htmlFor={`monday-mark-${update.id}`}>
             Mark for {update.student.name}
           </FieldLabel>
           <Select
-            items={markSelectItems}
+            items={items}
             value={mark}
             onValueChange={(value) =>
               setMark((value ?? '') as MondayUpdateMark | '')
@@ -2393,7 +2425,7 @@ function MarkDialog({
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
-                {markSelectItems.map((item) => (
+                {items.map((item) => (
                   <SelectItem key={item.value} value={item.value}>
                     <span
                       className={`size-2 shrink-0 self-center rounded-full ${
@@ -2413,6 +2445,13 @@ function MarkDialog({
         <RichTextEditor
           id={`monday-mark-comment-${update.id}`}
           label={`Comment for ${update.student.name}`}
+          labelHint={
+            kicked ? (
+              <span className="text-sm">
+                <LabelHint>required</LabelHint>
+              </span>
+            ) : undefined
+          }
           value={comment}
           onChange={setComment}
         />
@@ -2425,7 +2464,9 @@ function MarkDialog({
           <DialogCancel />
           <Button
             type="button"
-            disabled={pending || unchanged || (!mark && !current)}
+            disabled={
+              pending || unchanged || commentMissing || (!mark && !current)
+            }
             onClick={() => void save()}
           >
             {pending ? 'Saving…' : 'Save Mark'}
@@ -2675,7 +2716,7 @@ function MentorReportsTable({
                     {student.mark ? (
                       <MarkBadge mark={student.mark} />
                     ) : (
-                      <StatusBadge tone="muted">Not marked</StatusBadge>
+                      <NotMarked kicked={status === 'Kicked'} />
                     )}
                   </span>
                 </div>

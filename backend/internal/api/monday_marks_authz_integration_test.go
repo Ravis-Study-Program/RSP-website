@@ -67,6 +67,32 @@ func TestMondayMarkRejectsWithdrawnReassignedAndClosedSeasonMentors(t *testing.T
 		}
 	})
 
+	t.Run("kicked student's week takes the Kicked mark and a comment", func(t *testing.T) {
+		fixture := newMondayUpdateFixture(t)
+		if _, err := fixture.db.RemoveEnrollment(context.Background(), dal.RemoveEnrollmentInput{
+			EnrollmentID: mondayCohortMemberID, Reason: "Stopped attending.", ActorID: mondayCoordinatorID, ChangedAt: wednesday.Add(10 * time.Hour),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		week := `{` + weekFields + `,"studentId":"` + mondayCohortID + `",`
+		for _, body := range []string{
+			week + `"mark":"at_risk","commentHtml":"<p>Stopped attending.</p>"}`,
+			week + `"mark":"kicked"}`,
+			week + `"mark":"kicked","commentHtml":"<p> </p>"}`,
+		} {
+			if res := testRequest(t, fixture.handler, http.MethodPut, weekMarkPath, "mentor", body); res.Code != http.StatusBadRequest {
+				t.Fatalf("kicked week mark body=%s status=%d resp=%s", body, res.Code, res.Body)
+			}
+		}
+		if res := testRequest(t, fixture.handler, http.MethodPut, weekMarkPath, "mentor", week+`"mark":"kicked","commentHtml":"<p>Stopped attending.</p>"}`); res.Code != http.StatusOK {
+			t.Fatalf("kicked week mark with comment status=%d resp=%s", res.Code, res.Body)
+		}
+		// Clearing the mark is still allowed.
+		if res := testRequest(t, fixture.handler, http.MethodPut, weekMarkPath, "mentor", week+`"mark":""}`); res.Code != http.StatusNoContent {
+			t.Fatalf("clear kicked week mark status=%d resp=%s", res.Code, res.Body)
+		}
+	})
+
 	t.Run("reassigned past mentor does not regain access when mentee is later kicked", func(t *testing.T) {
 		fixture := newMondayUpdateFixture(t)
 		update := createMondayUpdateRange(t, fixture, "cohort", weekStart, weekEnd, "<p>Progress</p>")

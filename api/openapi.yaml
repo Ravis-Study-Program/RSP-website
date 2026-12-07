@@ -2528,7 +2528,7 @@ paths:
       - { $ref: '#/components/parameters/ID' }
     put:
       operationId: putMondayWeekMark
-      description: A mentor marks a mentee's week that has no update. Each mentor has one mark per student and week.
+      description: A mentor marks a mentee's week that has no update. Each mentor has one mark per student and week. A kicked student's week takes only the kicked mark, with a comment (400 otherwise); clearing it is allowed.
       requestBody:
         {
           required: true,
