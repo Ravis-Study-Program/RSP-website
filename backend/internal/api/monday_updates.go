@@ -9,6 +9,7 @@ import (
 	"github.com/Ravis-Study-Program/RSP-website/backend/internal/authz"
 	"github.com/Ravis-Study-Program/RSP-website/backend/internal/dal"
 	"github.com/Ravis-Study-Program/RSP-website/backend/internal/platform/id"
+	"github.com/Ravis-Study-Program/RSP-website/backend/internal/platform/sanitize"
 	"github.com/Ravis-Study-Program/RSP-website/backend/internal/program"
 )
 
@@ -637,6 +638,20 @@ func (a *API) putMondayWeekMark(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusForbidden, "Only a mentor of this student can mark their week.")
 		return
 	}
+	// A kicked student owes no update, but their mentor still records the
+	// kick: the week takes the Kicked mark and a comment saying why.
+	commentHTML := a.sanitizeHTML(request.CommentHTML)
+	if request.Mark != "" {
+		kicked, err := a.db.StudentKickedInSeason(r.Context(), seasonID, request.StudentID)
+		if err != nil {
+			a.writeStoreErrorResponse(w, err)
+			return
+		}
+		if kicked && (request.Mark != string(program.MarkKicked) || sanitize.IsBlank(commentHTML)) {
+			writeErrorResponse(w, http.StatusBadRequest, "A kicked student's week must be marked Kicked, with a comment.")
+			return
+		}
+	}
 	if request.Mark == "" {
 		if err := a.db.ClearMondayWeekMark(r.Context(), seasonID, request.StudentID, actor.UserID, request.StartDate); err != nil {
 			a.writeStoreErrorResponse(w, err)
@@ -652,7 +667,7 @@ func (a *API) putMondayWeekMark(w http.ResponseWriter, r *http.Request) {
 		StartDate:   request.StartDate,
 		EndDate:     request.EndDate,
 		Mark:        request.Mark,
-		CommentHTML: a.sanitizeHTML(request.CommentHTML),
+		CommentHTML: commentHTML,
 	}, actor.UserID)
 	if err != nil {
 		a.writeStoreErrorResponse(w, err)

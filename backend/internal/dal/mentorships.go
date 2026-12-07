@@ -199,3 +199,14 @@ func (p *Store) IsMentorForWeek(ctx context.Context, seasonID, mentorUserID, stu
 		seasonID, mentorUserID, studentUserID, startDate).Scan(&assigned)
 	return assigned, err
 }
+
+// StudentKickedInSeason reports whether the student was kicked from the
+// season. A week such a student's mentor may still mark (IsMentorForWeek)
+// reads as kicked.
+func (p *Store) StudentKickedInSeason(ctx context.Context, seasonID, studentUserID string) (bool, error) {
+	var kicked bool
+	err := p.conn().QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM app.enrollments
+		WHERE season_id=$1 AND user_id=$2 AND role='student' AND state='kicked')`,
+		seasonID, studentUserID).Scan(&kicked)
+	return kicked, err
+}
