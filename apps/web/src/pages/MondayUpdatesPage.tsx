@@ -824,8 +824,7 @@ function StudentUpdateTableBody({
       id: 'status',
       header: 'Status',
       meta: {
-        // Fits the longest pair: Submitted (Late) beside Unlock requested.
-        width: 17.5,
+        width: statusColumnWidth(),
         filterOptions: [
           { label: 'Submitted', value: 'Submitted' },
           { label: 'Submitted (Late)', value: 'Submitted (Late)' },
@@ -882,7 +881,7 @@ function StudentUpdateTableBody({
     {
       id: 'lastUpdated',
       header: 'Last Updated',
-      meta: { width: 10 },
+      meta: { width: 8.5 },
       accessorFn: (row) =>
         row.update ? (row.update.editedAt ?? row.update.createdAt) : '',
       enableColumnFilter: false,
@@ -1486,6 +1485,14 @@ function WeekSelect({
   );
 }
 
+/**
+ * The Status column fits Submitted (Late), and with the experimental late
+ * lock on, Unlock requested beside it, so the tables stay within the page.
+ */
+function statusColumnWidth() {
+  return mondayLateLockEnabled() ? 17.5 : 9;
+}
+
 /** A week's status, with its unlock request or unlock beside it. */
 function UpdateStatus({
   row,
@@ -1755,8 +1762,7 @@ function MentorUpdateTable({
       id: 'status',
       header: 'Status',
       meta: {
-        // Fits the longest pair: Submitted (Late) beside Unlock requested.
-        width: 17.5,
+        width: statusColumnWidth(),
         filterOptions: optionsOf(rows.map((row) => row.status)),
       },
       accessorFn: (row) => row.status,
