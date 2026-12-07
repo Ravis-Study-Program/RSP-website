@@ -245,8 +245,13 @@ type MondayMentorReport struct {
 	Students  []MondayMentorReportStudent `json:"students"`
 }
 
-// MondayWeeklyTargets are what a student is expected to do in a week. The
-// weekly LeetCode counts are fixed in the web app for now.
+// MondayWeeklyTargets are what a student is expected to do in a week: hours,
+// LeetCode problems solved by difficulty and mock interviews. A
+// count target of zero means none.
 type MondayWeeklyTargets struct {
-	Hours int `json:"hours"`
+	Hours  int `json:"hours"`
+	Easy   int `json:"easy"`
+	Medium int `json:"medium"`
+	Hard   int `json:"hard"`
+	Mocks  int `json:"mocks"`
 }

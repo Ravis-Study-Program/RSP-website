@@ -28,6 +28,13 @@ vi.mock('@/api/queries', () => ({
   useSeasonWeeks: vi.fn(),
   useSeasons: vi.fn(),
   useUserParticipation: vi.fn(),
+  useWeeklyTargets: () => ({
+    hours: 30,
+    easy: 3,
+    medium: 5,
+    hard: 2,
+    mocks: 4,
+  }),
 }));
 
 const studentUser: CurrentUser = {
@@ -170,7 +177,7 @@ describe('DashboardPage recent activity graphs', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('shows the Recent Activity graphs with 10 LeetCode and 2 mock expected lines for Novice students', () => {
+  it('shows the Recent Activity graphs with 10 LeetCode and 4 mock expected lines for Novice students', () => {
     renderDashboard({ lastStudentLevel: 'novice' });
 
     expect(
@@ -181,6 +188,6 @@ describe('DashboardPage recent activity graphs', () => {
     ).toHaveTextContent('10 expected');
     expect(
       screen.getByRole('region', { name: 'Mock Interviews per week' }),
-    ).toHaveTextContent('2 expected');
+    ).toHaveTextContent('4 expected');
   });
 });

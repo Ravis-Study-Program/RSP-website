@@ -20,6 +20,7 @@ import {
   useSeasonWeeks,
   useSeasons,
   useUserParticipation,
+  useWeeklyTargets,
 } from '@/api/queries';
 import { defaultSeason, preferredMembership } from '@/navigation';
 import { ActivityChart } from '@/components/ActivityChart';
@@ -35,8 +36,7 @@ import { duplicateNames } from '@/duplicateNames';
 import { LevelProgressSection } from '@/components/LevelProgress';
 import { ErrorState, PageSkeleton } from '@/components/StatusViews';
 import { isProgramLevel, solvedDifficultyCounts } from '@/levelProgress';
-import { studentWeeklyExpected } from '@/studentWeeklyExpected';
-import { recentActivitySeries } from '@/utils';
+import { recentActivitySeries, weeklyPaceFrom } from '@/utils';
 
 const listClass = 'm-0 list-none divide-y p-0';
 const listRowClass = 'flex items-center justify-between gap-4 py-3';
@@ -98,6 +98,8 @@ export function DashboardPage() {
     attempts.data?.items ?? [],
     interviews.data?.days,
   );
+  // A student's chart draws their own weekly targets.
+  const weeklyPace = weeklyPaceFrom(useWeeklyTargets());
   const recordedLevel = participation.data?.items.find(
     (item) => item.seasonId === currentSeason?.id,
   )?.lastStudentLevel;
@@ -363,9 +365,7 @@ export function DashboardPage() {
               >
                 <ActivityChart
                   data={activity}
-                  expected={
-                    role === 'student' ? studentWeeklyExpected : undefined
-                  }
+                  expected={role === 'student' ? weeklyPace : undefined}
                 />
               </PageSection>
             ) : null}

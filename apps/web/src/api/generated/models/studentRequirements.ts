@@ -31,4 +31,28 @@ export interface StudentRequirements {
    * @nullable
    */
   weeklyHours?: number | null;
+  /**
+   * @minimum 0
+   * @maximum 50
+   * @nullable
+   */
+  weeklyEasy?: number | null;
+  /**
+   * @minimum 0
+   * @maximum 50
+   * @nullable
+   */
+  weeklyMedium?: number | null;
+  /**
+   * @minimum 0
+   * @maximum 50
+   * @nullable
+   */
+  weeklyHard?: number | null;
+  /**
+   * @minimum 0
+   * @maximum 50
+   * @nullable
+   */
+  weeklyMocks?: number | null;
 }

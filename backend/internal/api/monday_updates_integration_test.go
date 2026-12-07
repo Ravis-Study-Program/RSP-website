@@ -689,7 +689,7 @@ func TestMondayMentorReport(t *testing.T) {
 	// The mentor's week lists their mentee, unmarked.
 	reports := read("mentor")
 	// With no targets of their own, a student is held to the program's.
-	if targets := reports[0].Students[0].Targets; targets != (program.MondayWeeklyTargets{Hours: 30}) {
+	if targets := reports[0].Students[0].Targets; targets != (program.MondayWeeklyTargets{Hours: 30, Easy: 3, Medium: 5, Hard: 2, Mocks: 4}) {
 		t.Fatalf("targets=%+v", targets)
 	}
 	if len(reports) != 1 || len(reports[0].Students) != 1 || reports[0].Students[0].Student.ID != mondayCohortID || reports[0].Students[0].Mark != nil {

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import {
   GoogleSignInRow,
   PracticePreferencesPanel,
+  WeeklyRequirementsPanel,
 } from '@/pages/SettingsPage';
 import { linkGoogleAccount, unlinkAccount } from '@/api/authClient';
 
@@ -47,6 +48,47 @@ describe('practice goals', () => {
     expect(screen.getByText('Enter 1 to 180 minutes.')).toBeVisible();
     await userEvent.type(screen.getByLabelText('Easy (minutes)'), '5');
     expect(onChange).toHaveBeenLastCalledWith('Easy', '105');
+  });
+});
+
+const targets = { hours: 30, easy: 3, medium: 5, hard: 2, mocks: 4 };
+
+describe('weekly requirements', () => {
+  it('shows hours, LeetCode and mock targets read-only to members', () => {
+    render(
+      <WeeklyRequirementsPanel
+        targets={targets}
+        drafts={null}
+        onChange={vi.fn()}
+      />,
+    );
+    for (const [label, value] of [
+      ['Hours per Week', '30'],
+      ['Easy (solved)', '3'],
+      ['Medium (solved)', '5'],
+      ['Hard (solved)', '2'],
+      ['Mock Interviews', '4'],
+    ]) {
+      const field = screen.getByLabelText(label);
+      expect(field).toHaveValue(value);
+      expect(field).toBeDisabled();
+    }
+  });
+
+  it('lets coordinators and administrators edit each target', async () => {
+    const onChange = vi.fn();
+    render(
+      <WeeklyRequirementsPanel
+        targets={targets}
+        drafts={{ hours: '30', easy: '0', medium: '5', hard: '2', mocks: '51' }}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getAllByRole('spinbutton')).toHaveLength(5);
+    // 0 is no target; more than 50 is refused.
+    expect(screen.getAllByText('Enter 0 to 50.')).toHaveLength(1);
+    await userEvent.type(screen.getByLabelText('Hard (solved)'), '1');
+    expect(onChange).toHaveBeenLastCalledWith('hard', '21');
   });
 });
 

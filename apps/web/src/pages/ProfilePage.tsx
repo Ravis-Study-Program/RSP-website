@@ -26,9 +26,11 @@ import {
   useActivitySummary,
   useCurrentUser,
   useMockInterviewSummary,
+  usePracticeSettings,
   useSeasons,
   useUserAttempts,
   useUserParticipation,
+  useUserPracticeSettings,
   useUserProfile,
 } from '@/api/queries';
 import { useQueryClient } from '@tanstack/react-query';
@@ -48,13 +50,17 @@ import { FormDialog } from '@/components/Dialogs';
 import { TimezoneSelect } from '@/components/TimezoneSelect';
 import { ErrorState, PageSkeleton } from '@/components/StatusViews';
 import { displayRoles } from '@/sortOrder';
-import { studentWeeklyExpected } from '@/studentWeeklyExpected';
 import { canRenameSelf } from '@/seasonAccess';
+import { Card, CardContent } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 import {
   formatDateTime,
   initials,
   recentActivitySeries,
   supportedTimezones,
+  weeklyPaceFrom,
+  weeklyTargetsFrom,
+  type WeeklyTargets,
 } from '@/utils';
 
 const formClass = 'flex flex-col gap-4';
@@ -138,6 +144,32 @@ export function ProfilePage() {
     chartAttempts.data?.items ?? [],
     chartInterviews.data?.days,
   );
+  // A current student's weekly goals, their own where their mentor set
+  // them. Only they, their mentor, their season's coordinators and
+  // administrators can read them; the API refuses anyone else.
+  const isCurrentStudent = Boolean(
+    participation.data?.items.some(
+      (entry) => entry.role === 'student' && entry.state === 'active',
+    ),
+  );
+  const viewerIsStaff = Boolean(
+    user.data &&
+    (user.data.globalRoles.length > 0 ||
+      user.data.seasonRoles.some(
+        (membership) =>
+          (membership.role === 'mentor' || membership.role === 'coordinator') &&
+          (membership.state === 'active' || membership.state === 'completed'),
+      )),
+  );
+  const ownSettings = usePracticeSettings();
+  const otherSettings = useUserPracticeSettings(
+    person?.id,
+    !isSelf && viewerIsStaff && isCurrentStudent && showProgramDetails,
+  );
+  const personSettings = isSelf ? ownSettings.data : otherSettings.data;
+  const weeklyTargets = personSettings
+    ? weeklyTargetsFrom(personSettings)
+    : undefined;
   const [savedName, setSavedName] = useState<string | null>(null);
   const [savedSlug, setSavedSlug] = useState<string | null>(null);
   const [activityTab, setActivityTab] = useState('leetcode');
@@ -259,6 +291,11 @@ export function ProfilePage() {
           />
         </div>
       ) : null}
+      {showProgramDetails && isCurrentStudent && weeklyTargets ? (
+        <PageSection titleId="profile-weekly-goals" title="Weekly Goals">
+          <WeeklyGoals targets={weeklyTargets} />
+        </PageSection>
+      ) : null}
       {showProgramDetails && summary.isError ? (
         <ErrorState
           title="Activity Totals Unavailable"
@@ -278,7 +315,12 @@ export function ProfilePage() {
               }
             />
           ) : (
-            <ActivityChart data={activity} expected={studentWeeklyExpected} />
+            <ActivityChart
+              data={activity}
+              expected={
+                weeklyTargets ? weeklyPaceFrom(weeklyTargets) : undefined
+              }
+            />
           )}
         </PageSection>
       ) : null}
@@ -292,6 +334,56 @@ export function ProfilePage() {
         </div>
       ) : null}
     </Page>
+  );
+}
+
+const goalDifficulties = [
+  { key: 'easy', label: 'Easy', dot: 'bg-success' },
+  { key: 'medium', label: 'Medium', dot: 'bg-warning' },
+  { key: 'hard', label: 'Hard', dot: 'bg-destructive' },
+] as const;
+
+/**
+ * What a student is expected to do each week: hours, LeetCode solved by
+ * difficulty and mock interviews. Their mentor or a coordinator
+ * changes them from Edit Details.
+ */
+function WeeklyGoals({ targets }: { targets: WeeklyTargets }) {
+  const itemClass = 'grid content-start gap-1';
+  const labelClass = 'text-sm text-muted-foreground';
+  const valueClass = 'm-0 text-xl font-semibold tabular-nums';
+  return (
+    <Card>
+      <CardContent>
+        <dl className="m-0 grid grid-cols-3 gap-4 max-[56rem]:grid-cols-1">
+          <div className={itemClass}>
+            <dt className={labelClass}>Hours per Week</dt>
+            <dd className={valueClass}>{targets.hours}</dd>
+          </div>
+          <div className={itemClass}>
+            <dt className={labelClass}>LeetCode Solved per Week</dt>
+            <dd className={cn(valueClass, 'flex flex-wrap gap-x-4 gap-y-1')}>
+              {goalDifficulties.map((item) => (
+                <span key={item.key} className="flex items-center gap-1.5">
+                  <span
+                    className={`size-2 rounded-full ${item.dot}`}
+                    aria-hidden
+                  />
+                  {targets[item.key]}
+                  <span className="text-sm font-normal text-muted-foreground">
+                    {item.label}
+                  </span>
+                </span>
+              ))}
+            </dd>
+          </div>
+          <div className={itemClass}>
+            <dt className={labelClass}>Mock Interviews per Week</dt>
+            <dd className={valueClass}>{targets.mocks}</dd>
+          </div>
+        </dl>
+      </CardContent>
+    </Card>
   );
 }
 

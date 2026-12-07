@@ -24,15 +24,28 @@ import type {
   StudentProfileUpdate,
   StudentRequirements,
 } from '@/api/generated/models';
-import { demoMode, usePracticeSettings } from '@/api/queries';
+import {
+  demoMode,
+  demoStudentRequirements,
+  usePracticeSettings,
+} from '@/api/queries';
 import { LabelHint } from '@/components/Common';
 import { FormDialog } from '@/components/Dialogs';
 import { studentLevels } from '@/studentLevels';
 import type { Page, Person } from '@/types';
 import { defaultPracticeGoals, defaultWeeklyTargets } from '@/utils';
 
-type Requirement =
-  'easyMinutes' | 'mediumMinutes' | 'hardMinutes' | 'weeklyHours';
+const requirementKeys = [
+  'easyMinutes',
+  'mediumMinutes',
+  'hardMinutes',
+  'weeklyHours',
+  'weeklyEasy',
+  'weeklyMedium',
+  'weeklyHard',
+  'weeklyMocks',
+] as const;
+type Requirement = (typeof requirementKeys)[number];
 type Drafts = Record<Requirement, string>;
 
 const goalFields: { key: Requirement; label: string }[] = [
@@ -41,17 +54,21 @@ const goalFields: { key: Requirement; label: string }[] = [
   { key: 'hardMinutes', label: 'Hard' },
 ];
 
-// Demo requirements live for the session, as real ones do on the server.
-const demoRequirements = new Map<string, StudentRequirements>();
+// LeetCode solved and mock interviews each week; 0 is no target.
+const weeklyLeetCodeFields: { key: Requirement; label: string }[] = [
+  { key: 'weeklyEasy', label: 'Easy' },
+  { key: 'weeklyMedium', label: 'Medium' },
+  { key: 'weeklyHard', label: 'Hard' },
+];
+const maxWeeklyCount = 50;
 
 function draftsFrom(requirements?: StudentRequirements): Drafts {
-  const text = (value?: number | null) => (value ? String(value) : '');
-  return {
-    easyMinutes: text(requirements?.easyMinutes),
-    mediumMinutes: text(requirements?.mediumMinutes),
-    hardMinutes: text(requirements?.hardMinutes),
-    weeklyHours: text(requirements?.weeklyHours),
-  };
+  // A weekly count can be 0 (no target), so only null and undefined are blank.
+  const text = (value?: number | null) =>
+    value === null || value === undefined ? '' : String(value);
+  return Object.fromEntries(
+    requirementKeys.map((key) => [key, text(requirements?.[key])]),
+  ) as Drafts;
 }
 
 /** Blank follows the program default; otherwise a whole number in range. */
@@ -72,8 +89,9 @@ function invalidUsername(value: string) {
 /**
  * A student's details for their mentor or a coordinator: their name and
  * username (which students cannot change themselves), their level, their
- * own LeetCode time goals and their weekly hours. A blank goal or hours
- * follows the program default set in Settings. Opened from a row menu.
+ * own LeetCode time goals, their weekly hours, and the LeetCode problems
+ * and mock interviews expected of them each week. A blank value follows the
+ * program default set in Settings. Opened from a row menu.
  */
 export function StudentDetailsDialog({
   seasonId,
@@ -100,6 +118,10 @@ export function StudentDetailsDialog({
     mediumMinutes: program?.mediumMinutes ?? defaultPracticeGoals.Medium,
     hardMinutes: program?.hardMinutes ?? defaultPracticeGoals.Hard,
     weeklyHours: program?.weeklyHours ?? defaultWeeklyTargets.hours,
+    weeklyEasy: program?.weeklyEasy ?? defaultWeeklyTargets.easy,
+    weeklyMedium: program?.weeklyMedium ?? defaultWeeklyTargets.medium,
+    weeklyHard: program?.weeklyHard ?? defaultWeeklyTargets.hard,
+    weeklyMocks: program?.weeklyMocks ?? defaultWeeklyTargets.mocks,
   };
   const enrollmentId = person.enrollmentId ?? '';
   const requirements = useQuery({
@@ -107,7 +129,7 @@ export function StudentDetailsDialog({
     enabled: open && Boolean(enrollmentId),
     queryFn: async (): Promise<StudentRequirements> =>
       demoMode
-        ? (demoRequirements.get(enrollmentId) ?? {})
+        ? (demoStudentRequirements.get(enrollmentId) ?? {})
         : apiRequest<StudentRequirements>(
             `/seasons/${encodeURIComponent(seasonId)}/members/${encodeURIComponent(enrollmentId)}/requirements`,
           ),
@@ -128,7 +150,7 @@ export function StudentDetailsDialog({
   }, [requirements.data]);
 
   const saved = draftsFrom(requirements.data);
-  const requirementsChanged = (Object.keys(drafts) as Requirement[]).some(
+  const requirementsChanged = requirementKeys.some(
     (key) => drafts[key] !== saved[key],
   );
   const levelChanged = level !== person.studentLevel;
@@ -142,7 +164,11 @@ export function StudentDetailsDialog({
     nameInvalid ||
     usernameInvalid ||
     goalFields.some(({ key }) => invalid(drafts[key], 180)) ||
-    invalid(drafts.weeklyHours, 168);
+    invalid(drafts.weeklyHours, 168) ||
+    [
+      ...weeklyLeetCodeFields.map(({ key }) => key),
+      'weeklyMocks' as const,
+    ].some((key) => invalid(drafts[key], maxWeeklyCount, 0));
 
   const save = async () => {
     if (!enrollmentId) return;
@@ -202,13 +228,10 @@ export function StudentDetailsDialog({
       if (requirementsChanged) {
         const value = (key: Requirement) =>
           drafts[key] === '' ? null : Number(drafts[key]);
-        const body: StudentRequirements = {
-          easyMinutes: value('easyMinutes'),
-          mediumMinutes: value('mediumMinutes'),
-          hardMinutes: value('hardMinutes'),
-          weeklyHours: value('weeklyHours'),
-        };
-        if (demoMode) demoRequirements.set(enrollmentId, body);
+        const body = Object.fromEntries(
+          requirementKeys.map((key) => [key, value(key)]),
+        ) as StudentRequirements;
+        if (demoMode) demoStudentRequirements.set(enrollmentId, body);
         else
           await apiRequest<StudentRequirements>(`${memberPath}/requirements`, {
             method: 'PUT',
@@ -218,6 +241,13 @@ export function StudentDetailsDialog({
           ['student-requirements', seasonId, enrollmentId],
           body,
         );
+        // Their Monday updates and profile show the new targets.
+        void queryClient.invalidateQueries({
+          queryKey: ['monday-mentor-reports', seasonId],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ['user-practice-settings', person.id],
+        });
       }
       if (!demoMode) {
         onChanged();
@@ -273,7 +303,7 @@ export function StudentDetailsDialog({
   return (
     <FormDialog
       title={`Edit Details · ${person.name}`}
-      description="Blank goals and hours follow the program defaults in Settings."
+      description="Blank goals and targets follow the program defaults in Settings."
       open={open}
       onOpenChange={(next) => {
         if (pending) return;
@@ -351,13 +381,29 @@ export function StudentDetailsDialog({
         </Field>
         <fieldset className="grid gap-2">
           <legend className="mb-2 text-sm font-medium">
-            Practice goals <LabelHint>minutes</LabelHint>
+            Practice Goals <LabelHint>minutes</LabelHint>
           </legend>
           <div className="grid grid-cols-3 gap-3 max-[30rem]:grid-cols-1">
             {goalFields.map(({ key, label }) => numberField(key, label, 180))}
           </div>
         </fieldset>
-        {numberField('weeklyHours', 'Weekly hours', 168)}
+        {numberField('weeklyHours', 'Weekly Hours', 168)}
+        <fieldset className="grid gap-2">
+          <legend className="mb-2 text-sm font-medium">
+            Weekly LeetCode <LabelHint>solved</LabelHint>
+          </legend>
+          <div className="grid grid-cols-3 gap-3 max-[30rem]:grid-cols-1">
+            {weeklyLeetCodeFields.map(({ key, label }) =>
+              numberField(key, label, maxWeeklyCount, 0),
+            )}
+          </div>
+        </fieldset>
+        {numberField(
+          'weeklyMocks',
+          'Weekly Mock Interviews',
+          maxWeeklyCount,
+          0,
+        )}
         <div className="button-group">
           <Button
             type="button"

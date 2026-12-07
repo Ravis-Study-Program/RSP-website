@@ -10,7 +10,7 @@ import {
   defaultPracticeGoals,
   defaultWeeklyHours,
   defaultWeeklyTargets,
-  weeklyTargetsFor,
+  weeklyTargetsFrom,
   type WeeklyTargets,
   type PracticeGoals,
 } from '@/utils';
@@ -57,6 +57,7 @@ import type {
   ProblemPage,
   PracticeSettings,
   PracticeSettingsMutation,
+  StudentRequirements,
   Participation,
   User as ApiUser,
   UserPrivate,
@@ -147,7 +148,39 @@ export let demoPracticeSettings: PracticeSettings = {
   mediumMinutes: defaultPracticeGoals.Medium,
   hardMinutes: defaultPracticeGoals.Hard,
   weeklyHours: defaultWeeklyHours,
+  weeklyEasy: defaultWeeklyTargets.easy,
+  weeklyMedium: defaultWeeklyTargets.medium,
+  weeklyHard: defaultWeeklyTargets.hard,
+  weeklyMocks: defaultWeeklyTargets.mocks,
 };
+
+/**
+ * Demo students' own requirements, by enrollment, for the session, as real
+ * ones are kept on the server.
+ */
+export const demoStudentRequirements = new Map<string, StudentRequirements>();
+
+/** Practice settings with a student's own values in place of the program's. */
+export function applyStudentRequirements(
+  settings: PracticeSettings,
+  own: StudentRequirements = {},
+): PracticeSettings {
+  const applied = { ...settings };
+  for (const key of [
+    'easyMinutes',
+    'mediumMinutes',
+    'hardMinutes',
+    'weeklyHours',
+    'weeklyEasy',
+    'weeklyMedium',
+    'weeklyHard',
+    'weeklyMocks',
+  ] as const) {
+    const value = own[key];
+    if (value !== null && value !== undefined) applied[key] = value;
+  }
+  return applied;
+}
 
 export function selectedDemoUser(): CurrentUser {
   const role = window.localStorage.getItem('rsp-demo-role');
@@ -412,17 +445,46 @@ export function useSignInMethods() {
   });
 }
 
-/** The hours a week the program expects, or the default while loading. */
-export function useWeeklyHours(): number {
-  return usePracticeSettings().data?.weeklyHours ?? defaultWeeklyHours;
-}
-
-/** The signed-in member's weekly hours and LeetCode targets. */
+/** The signed-in member's weekly hours, LeetCode and mock targets. */
 export function useWeeklyTargets(): WeeklyTargets {
   const settings = usePracticeSettings().data;
-  return settings
-    ? weeklyTargetsFor(settings.weeklyHours)
-    : defaultWeeklyTargets;
+  return settings ? weeklyTargetsFrom(settings) : defaultWeeklyTargets;
+}
+
+/**
+ * Another member's practice settings, with their own goals and weekly
+ * targets applied. The API answers only the member, their mentor, their
+ * season's coordinators, directors and system admins; anyone else gets an
+ * error, so callers show nothing then.
+ */
+export function useUserPracticeSettings(userId?: string, enabled = true) {
+  return useQuery({
+    queryKey: ['user-practice-settings', userId],
+    enabled: Boolean(userId) && enabled,
+    retry: false,
+    queryFn: async (): Promise<PracticeSettings> => {
+      if (demoMode) {
+        // As on the server, their active student enrollment's own values.
+        const enrollment = seasons
+          .flatMap((season) => demoEnrollmentPage(season.id).items)
+          .find(
+            (item) =>
+              item.userId === userId &&
+              item.role === 'student' &&
+              item.state === 'active',
+          );
+        return wait(
+          applyStudentRequirements(
+            demoPracticeSettings,
+            enrollment ? demoStudentRequirements.get(enrollment.id) : undefined,
+          ),
+        );
+      }
+      return apiRequest<PracticeSettings>(
+        `/users/${encodeURIComponent(userId ?? '')}/practice-settings`,
+      );
+    },
+  });
 }
 
 /** The program's goal for each difficulty, or the defaults while loading. */
@@ -833,14 +895,20 @@ async function demoMentorReports(
         )
           leetcodeCounts[attempt.difficulty as keyof typeof leetcodeCounts] +=
             1;
+      const enrollment = demoEnrollmentPage(seasonId).items.find(
+        (item) => item.userId === studentId,
+      );
+      const targets = weeklyTargetsFrom(
+        applyStudentRequirements(
+          demoPracticeSettings,
+          enrollment ? demoStudentRequirements.get(enrollment.id) : undefined,
+        ),
+      );
       return {
         student: summary(studentId),
-        studentLevel:
-          demoEnrollmentPage(seasonId).items.find(
-            (item) => item.userId === studentId,
-          )?.studentLevel ?? 'not_applicable',
+        studentLevel: enrollment?.studentLevel ?? 'not_applicable',
         kickedAt: null,
-        targets: { hours: demoPracticeSettings.weeklyHours },
+        targets,
         updateId: update?.id ?? null,
         postedAt: update?.createdAt ?? null,
         editedAt: update?.editedAt ?? null,

@@ -160,18 +160,22 @@ func TestMentorSetsStudentRequirements(t *testing.T) {
 		t.Fatalf("unassigned put status=%d body=%s", response.Code, response.Body)
 	}
 	assignMentor(t, fixture)
-	if response := testRequest(t, fixture.handler, http.MethodPut, path, "other", `{"weeklyHours":200}`); response.Code != http.StatusBadRequest {
-		t.Fatalf("invalid status=%d body=%s", response.Code, response.Body)
+	for _, body := range []string{`{"weeklyHours":200}`, `{"weeklyMocks":51}`, `{"weeklyEasy":-1}`} {
+		if response := testRequest(t, fixture.handler, http.MethodPut, path, "other", body); response.Code != http.StatusBadRequest {
+			t.Fatalf("invalid %s status=%d body=%s", body, response.Code, response.Body)
+		}
 	}
-	// Their mentor sets an easy goal and weekly hours; the rest follow the
-	// program's defaults.
-	response := testRequest(t, fixture.handler, http.MethodPut, path, "other", `{"easyMinutes":15,"weeklyHours":20}`)
+	// Their mentor sets an easy goal, weekly hours and weekly LeetCode and
+	// mock targets; the rest follow the program's defaults.
+	response := testRequest(t, fixture.handler, http.MethodPut, path, "other", `{"easyMinutes":15,"weeklyHours":20,"weeklyEasy":0,"weeklyHard":4,"weeklyMocks":3}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("put status=%d body=%s", response.Code, response.Body)
 	}
 	response = testRequest(t, fixture.handler, http.MethodGet, path, "other", "")
 	var own practice.StudentRequirements
-	if err := json.Unmarshal(response.Body.Bytes(), &own); err != nil || own.EasyMinutes == nil || *own.EasyMinutes != 15 || own.MediumMinutes != nil || own.WeeklyHours == nil || *own.WeeklyHours != 20 {
+	if err := json.Unmarshal(response.Body.Bytes(), &own); err != nil || own.EasyMinutes == nil || *own.EasyMinutes != 15 || own.MediumMinutes != nil || own.WeeklyHours == nil || *own.WeeklyHours != 20 ||
+		own.WeeklyEasy == nil || *own.WeeklyEasy != 0 || own.WeeklyMedium != nil || own.WeeklyHard == nil || *own.WeeklyHard != 4 ||
+		own.WeeklyMocks == nil || *own.WeeklyMocks != 3 {
 		t.Fatalf("requirements=%+v err=%v body=%s", own, err, response.Body)
 	}
 	// The student's settings now carry them.
@@ -180,7 +184,8 @@ func TestMentorSetsStudentRequirements(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &settings); err != nil {
 		t.Fatal(err)
 	}
-	if settings.EasyMinutes != 15 || settings.MediumMinutes != 25 || settings.WeeklyHours != 20 {
+	if settings.EasyMinutes != 15 || settings.MediumMinutes != 25 || settings.WeeklyHours != 20 ||
+		settings.WeeklyEasy != 0 || settings.WeeklyMedium != 5 || settings.WeeklyHard != 4 || settings.WeeklyMocks != 3 {
 		t.Fatalf("student settings=%+v", settings)
 	}
 }
