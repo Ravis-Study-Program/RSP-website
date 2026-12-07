@@ -491,7 +491,10 @@ export function MondayUpdatesPage() {
                 weekNumber: missedWeek.number,
                 range: missedWeek,
                 status: weekStatus(missedWeek, undefined, kickedAt(studentId)),
-                locked: lockedFor(studentId, missedWeek),
+                // A kicked student owes no update, so there is nothing to
+                // unlock.
+                locked:
+                  !kickedAt(studentId) && lockedFor(studentId, missedWeek),
                 unlock: unlockFor(studentId, missedWeek),
                 weekMark: (() => {
                   const student = ownReport?.students.find(
@@ -2537,8 +2540,14 @@ function MentorReportsTable({
       meta: { width: 6 },
       accessorFn: (report) =>
         report.students.filter((student) => student.postedAt).length,
+      // A student kicked with nothing posted no longer owes an update, so
+      // they are not counted as missing one.
       cell: ({ row, getValue }) =>
-        `${getValue()} of ${row.original.students.length}`,
+        `${getValue()} of ${
+          row.original.students.filter(
+            (student) => statusOf(student) !== 'Kicked',
+          ).length
+        }`,
     },
     {
       id: 'late',

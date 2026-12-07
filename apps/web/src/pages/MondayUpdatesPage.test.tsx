@@ -816,6 +816,91 @@ describe('reviewer Monday Updates', () => {
   });
 });
 
+describe('kicked students', () => {
+  it('owe no update: Kicked, not overdue, and not counted as missing', () => {
+    vi.mocked(useCurrentUser).mockReturnValue(
+      queryResult<ReturnType<typeof useCurrentUser>>(
+        userWith({
+          id: 'coordinator-1',
+          seasonRoles: [
+            {
+              seasonId: 'season-1',
+              seasonSlug: 'season-one',
+              role: 'coordinator',
+              state: 'active',
+            },
+          ],
+        }),
+      ),
+    );
+    const student = {
+      studentLevel: 'beginner' as const,
+      targets: { hours: 30, easy: 3, medium: 5, hard: 2, mocks: 4 },
+      editedAt: null,
+      leetcodeCounts: { easy: 0, medium: 0, hard: 0 },
+      mockCount: 0,
+      commentHtml: null,
+    };
+    vi.mocked(useMondayMentorReports).mockReturnValue(
+      queryResult<ReturnType<typeof useMondayMentorReports>>([
+        {
+          mentor: {
+            id: 'mentor-1',
+            slug: 'mentor-one',
+            name: 'Mentor One',
+            avatarUrl: null,
+          },
+          startDate: range.startDate,
+          endDate: range.endDate,
+          students: [
+            {
+              ...student,
+              student: { ...studentIdentity, avatarUrl: null },
+              kickedAt: null,
+              updateId: 'update-1',
+              postedAt: '2026-11-08T22:00:00Z',
+              hours: 30,
+              mark: 'on_track',
+            },
+            {
+              ...student,
+              student: {
+                id: 'student-2',
+                slug: 'zara-khan',
+                name: 'Zara Khan',
+                avatarUrl: null,
+              },
+              kickedAt: '2026-11-10T00:00:00Z',
+              updateId: null,
+              postedAt: null,
+              hours: null,
+              mark: null,
+            },
+          ],
+        },
+      ]),
+    );
+
+    renderPage();
+    const table = screen.getByRole('table');
+    const row = within(table).getAllByRole('row')[1];
+    // Only one student owed an update, and they posted it; the kicked
+    // student still counts towards the marks their mentor gives.
+    const [marked, posted, late] = within(row).getAllByRole('cell').slice(2, 5);
+    expect(marked).toHaveTextContent('1 of 2');
+    expect(posted).toHaveTextContent('1 of 1');
+    expect(late).toHaveTextContent('0');
+    fireEvent.click(
+      within(row).getByRole('button', {
+        name: 'Show students for Mentor One',
+      }),
+    );
+    expect(within(table).getByText('Kicked')).toBeInTheDocument();
+    expect(within(table).queryByText('Overdue')).not.toBeInTheDocument();
+    expect(within(table).queryByText('Pending')).not.toBeInTheDocument();
+  });
+});
+
 describe('Monday update access', () => {
   it('sends an actor without a role in the season to the forbidden page', () => {
     vi.mocked(useCurrentUser).mockReturnValue(
