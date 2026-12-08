@@ -128,8 +128,9 @@ const cardTitleClass = 'text-base font-semibold tracking-tight';
 const subTitleClass = 'text-sm font-semibold';
 const mutedClass = 'text-sm text-muted-foreground';
 const rowClass = 'flex flex-wrap items-center gap-2';
-// A mobile card's expanded update, set off from the facts above it.
-const cardDetailsClass = 'mt-1 border-t border-border pt-3';
+// A mobile card's sections (its stats, then its expanded update), each set
+// off from the one above by a hairline.
+const cardSectionClass = 'mt-1 border-t border-border pt-3';
 const metaListClass =
   'm-0 grid list-none gap-2 p-0 text-sm text-muted-foreground';
 const formClass = 'grid gap-4';
@@ -971,6 +972,7 @@ function StudentUpdateTableBody({
             <UpdateStatus row={row.original} />
           </div>
           <UpdateFacts
+            className={cardSectionClass}
             facts={[
               ...activityFacts(row.original.update, targets),
               {
@@ -987,7 +989,7 @@ function StudentUpdateTableBody({
             ]}
           />
           {row.original.update && row.getIsExpanded() ? (
-            <div className={cardDetailsClass}>
+            <div className={cardSectionClass}>
               <StudentUpdateDetails update={row.original.update} />
             </div>
           ) : null}
@@ -2063,6 +2065,7 @@ function MentorUpdateTable({
             )}
           </div>
           <UpdateFacts
+            className={cardSectionClass}
             facts={[
               {
                 label: 'Submitted',
@@ -2076,7 +2079,7 @@ function MentorUpdateTable({
             ]}
           />
           {row.original.update && row.getIsExpanded() ? (
-            <div className={cardDetailsClass}>
+            <div className={cardSectionClass}>
               <MentorUpdateDetails
                 update={row.original.update}
                 mentorId={mentorId}
