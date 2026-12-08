@@ -403,7 +403,11 @@ describe('student Monday Updates', () => {
       await within(table).findByText('Update update-1'),
     ).toBeInTheDocument();
     // Hours and activity stay in the row; the details hold only the writing.
-    expect(within(earlierRow).getByText('30')).toBeInTheDocument();
+    // Hours read out of the student's weekly hours, the total in grey.
+    const total = within(earlierRow).getByText(/out of/).parentElement!;
+    expect(total).toHaveClass('text-muted-foreground');
+    expect(total).toHaveTextContent('/ out of 30');
+    expect(total.parentElement).toHaveTextContent(/^30/);
     expect(within(earlierRow).getByLabelText('1 Easy')).toBeInTheDocument();
     expect(within(table).queryAllByRole('definition')).toHaveLength(0);
     expect(screen.queryByText('Two Sum')).not.toBeInTheDocument();
