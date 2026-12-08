@@ -2827,7 +2827,9 @@ function MentorReportsTable({
   const headingClass = 'text-xs font-semibold text-muted-foreground';
   const cellHeadingClass =
     'text-xs font-semibold text-muted-foreground min-[56rem]:sr-only';
-  const students = (report: MondayMentorReport) => (
+  // compact: the mobile card, where the level, status and mark lead as one
+  // row of badges; wide screens give each its own column.
+  const students = (report: MondayMentorReport, compact = false) => (
     <div className="overflow-hidden rounded-lg border bg-card">
       <section
         aria-label={`Students of ${report.mentor.name}`}
@@ -2859,31 +2861,61 @@ function MentorReportsTable({
                 >
                   {student.student.name}
                 </Link>
-                <div className={cellClass}>
-                  <h3 className={cellHeadingClass}>Level</h3>
-                  {student.studentLevel &&
-                  student.studentLevel !== 'not_applicable' ? (
-                    <span>
-                      <StudentLevelBadge
-                        level={student.studentLevel as StudentLevel}
-                      />
-                    </span>
-                  ) : (
-                    <Dash />
-                  )}
-                </div>
-                <div className={cellClass}>
-                  <h3 className={cellHeadingClass}>Status</h3>
-                  {status ? (
-                    <span>
-                      <StatusBadge tone={updateStatusTones[status]}>
-                        {status}
-                      </StatusBadge>
-                    </span>
-                  ) : (
-                    <Dash />
-                  )}
-                </div>
+                {compact ? (
+                  <>
+                    <div className={cn(rowClass, 'col-span-full')}>
+                      {student.studentLevel &&
+                      student.studentLevel !== 'not_applicable' ? (
+                        <StudentLevelBadge
+                          level={student.studentLevel as StudentLevel}
+                        />
+                      ) : null}
+                      {status ? (
+                        <StatusBadge tone={updateStatusTones[status]}>
+                          {status}
+                        </StatusBadge>
+                      ) : null}
+                      {student.mark ? (
+                        <MarkBadge mark={student.mark} />
+                      ) : (
+                        <NotMarked kicked={status === 'Kicked'} />
+                      )}
+                    </div>
+                    <div
+                      className="col-span-full border-t border-border"
+                      aria-hidden="true"
+                    />
+                  </>
+                ) : null}
+                {compact ? null : (
+                  <div className={cellClass}>
+                    <h3 className={cellHeadingClass}>Level</h3>
+                    {student.studentLevel &&
+                    student.studentLevel !== 'not_applicable' ? (
+                      <span>
+                        <StudentLevelBadge
+                          level={student.studentLevel as StudentLevel}
+                        />
+                      </span>
+                    ) : (
+                      <Dash />
+                    )}
+                  </div>
+                )}
+                {compact ? null : (
+                  <div className={cellClass}>
+                    <h3 className={cellHeadingClass}>Status</h3>
+                    {status ? (
+                      <span>
+                        <StatusBadge tone={updateStatusTones[status]}>
+                          {status}
+                        </StatusBadge>
+                      </span>
+                    ) : (
+                      <Dash />
+                    )}
+                  </div>
+                )}
                 <div className={cn(cellClass, 'tabular-nums')}>
                   <h3 className={cellHeadingClass}>Submitted</h3>
                   {student.postedAt ? (
@@ -2917,16 +2949,18 @@ function MentorReportsTable({
                     target={student.targets.mocks}
                   />
                 </div>
-                <div className={cellClass}>
-                  <h3 className={cellHeadingClass}>Mark</h3>
-                  <span>
-                    {student.mark ? (
-                      <MarkBadge mark={student.mark} />
-                    ) : (
-                      <NotMarked kicked={status === 'Kicked'} />
-                    )}
-                  </span>
-                </div>
+                {compact ? null : (
+                  <div className={cellClass}>
+                    <h3 className={cellHeadingClass}>Mark</h3>
+                    <span>
+                      {student.mark ? (
+                        <MarkBadge mark={student.mark} />
+                      ) : (
+                        <NotMarked kicked={status === 'Kicked'} />
+                      )}
+                    </span>
+                  </div>
+                )}
                 <div className="col-span-full grid gap-1 border-t border-border pt-3">
                   <h3 className="text-xs font-semibold text-muted-foreground">
                     Mentor Notes
@@ -2985,7 +3019,7 @@ function MentorReportsTable({
             ]}
           />
           <MarkCounts students={row.original.students} />
-          {students(row.original)}
+          {students(row.original, true)}
         </div>
       )}
     />
