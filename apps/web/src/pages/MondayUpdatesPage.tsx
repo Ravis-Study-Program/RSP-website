@@ -968,6 +968,22 @@ function StudentUpdateTableBody({
           <div className={rowClass}>
             <UpdateStatus row={row.original} />
           </div>
+          <UpdateFacts
+            facts={[
+              ...activityFacts(row.original.update, targets),
+              {
+                label: 'Last Updated',
+                value: row.original.update ? (
+                  formatDateTime(
+                    row.original.update.editedAt ??
+                      row.original.update.createdAt,
+                  )
+                ) : (
+                  <Dash />
+                ),
+              },
+            ]}
+          />
           {row.original.update && row.getIsExpanded() ? (
             <StudentUpdateDetails update={row.original.update} />
           ) : null}
@@ -979,6 +995,64 @@ function StudentUpdateTableBody({
 
 function Dash() {
   return <span className="text-muted-foreground">—</span>;
+}
+
+/**
+ * A mobile card's facts, each a small muted label above its value, two to a
+ * row, so a card carries what the table's columns show.
+ */
+function UpdateFacts({
+  facts,
+  className,
+}: {
+  facts: { label: string; value: ReactNode }[];
+  className?: string;
+}) {
+  return (
+    <dl
+      className={cn('m-0 grid grid-cols-2 gap-x-4 gap-y-3 text-sm', className)}
+    >
+      {facts.map((fact) => (
+        <div key={fact.label} className="grid min-w-0 content-start gap-1">
+          <dt className={detailLabelClass}>{fact.label}</dt>
+          <dd className="m-0">{fact.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** A week's hours, solved LeetCodes and mock interviews, against targets. */
+function activityFacts(update?: MondayUpdate, targets?: WeeklyTargets) {
+  return [
+    {
+      label: 'Hours',
+      value: update ? (
+        <HoursCell hours={update.hours} target={targets?.hours} />
+      ) : (
+        <Dash />
+      ),
+    },
+    {
+      label: 'LeetCodes',
+      value: update ? (
+        <SolvedByDifficulty activity={update.activity} targets={targets} />
+      ) : (
+        <Dash />
+      ),
+    },
+    {
+      label: 'Mock Interviews',
+      value: update ? (
+        <MockCountCell
+          count={update.activity.mocks.length}
+          target={targets?.mocks}
+        />
+      ) : (
+        <Dash />
+      ),
+    },
+  ];
 }
 
 /** A posted update: what the student wrote; its hours and activity are in the row. */
@@ -1972,14 +2046,37 @@ function MentorUpdateTable({
           </div>
           <div className={rowClass}>
             <UpdateStatus row={row.original} />
-            {row.original.update ? (
-              ownMark(row.original) ? (
-                <MarkBadge mark={ownMark(row.original)!.mark} />
-              ) : (
-                <StatusBadge tone="muted">Not marked</StatusBadge>
-              )
-            ) : null}
+            {ownMark(row.original) ? (
+              <MarkBadge mark={ownMark(row.original)!.mark} />
+            ) : (
+              <NotMarked kicked={row.original.status === 'Kicked'} />
+            )}
           </div>
+          <UpdateFacts
+            facts={[
+              {
+                label: 'Level',
+                value:
+                  row.original.student.level &&
+                  row.original.student.level !== 'not_applicable' ? (
+                    <StudentLevelBadge
+                      level={row.original.student.level as StudentLevel}
+                    />
+                  ) : (
+                    <Dash />
+                  ),
+              },
+              {
+                label: 'Submitted',
+                value: row.original.update ? (
+                  formatDateTime(row.original.update.createdAt)
+                ) : (
+                  <Dash />
+                ),
+              },
+              ...activityFacts(row.original.update, row.original.targets),
+            ]}
+          />
           {row.original.update && row.getIsExpanded() ? (
             <MentorUpdateDetails
               update={row.original.update}
@@ -2355,29 +2452,10 @@ function MarkDialogUpdate({
       className="grid content-start gap-4 rounded-lg border bg-card p-4 min-[56rem]:max-h-[70svh] min-[56rem]:overflow-y-auto"
     >
       <h3 className={subTitleClass}>Student Update</h3>
-      <dl className="grid grid-cols-3 gap-3 text-sm">
-        <div className="grid content-start gap-1">
-          <dt className={detailLabelClass}>Hours</dt>
-          <dd>
-            <HoursCell hours={update.hours} target={targets?.hours} />
-          </dd>
-        </div>
-        <div className="grid content-start gap-1">
-          <dt className={detailLabelClass}>LeetCodes</dt>
-          <dd>
-            <SolvedByDifficulty activity={update.activity} targets={targets} />
-          </dd>
-        </div>
-        <div className="grid content-start gap-1">
-          <dt className={detailLabelClass}>Mock Interviews</dt>
-          <dd>
-            <MockCountCell
-              count={update.activity.mocks.length}
-              target={targets?.mocks}
-            />
-          </dd>
-        </div>
-      </dl>
+      <UpdateFacts
+        className="grid-cols-3"
+        facts={activityFacts(update, targets)}
+      />
       <div className="grid gap-1 border-t border-border pt-3">
         <h4 className={detailLabelClass}>What They Wrote</h4>
         <RichTextContent
@@ -2663,6 +2741,19 @@ function MentorReportsTable({
           student.kickedAt,
         )
       : undefined;
+  // A student kicked with nothing posted no longer owes an update, so they
+  // are not counted as missing one.
+  const marked = (report: MondayMentorReport) =>
+    report.students.filter((student) => student.mark).length;
+  const posted = (report: MondayMentorReport) =>
+    report.students.filter((student) => student.postedAt).length;
+  const owed = (report: MondayMentorReport) =>
+    report.students.filter((student) => statusOf(student) !== 'Kicked').length;
+  const late = (report: MondayMentorReport) =>
+    report.students.filter((student) => {
+      const status = statusOf(student);
+      return status === 'Late' || status === 'Overdue';
+    }).length;
   const columns: ColumnDef<MondayMentorReport, any>[] = [
     {
       id: 'expand',
@@ -2696,8 +2787,7 @@ function MentorReportsTable({
       id: 'marked',
       header: 'Marked',
       meta: { width: 6 },
-      accessorFn: (report) =>
-        report.students.filter((student) => student.mark).length,
+      accessorFn: marked,
       cell: ({ row, getValue }) =>
         `${getValue()} of ${row.original.students.length}`,
     },
@@ -2705,26 +2795,14 @@ function MentorReportsTable({
       id: 'posted',
       header: 'Posted',
       meta: { width: 6 },
-      accessorFn: (report) =>
-        report.students.filter((student) => student.postedAt).length,
-      // A student kicked with nothing posted no longer owes an update, so
-      // they are not counted as missing one.
-      cell: ({ row, getValue }) =>
-        `${getValue()} of ${
-          row.original.students.filter(
-            (student) => statusOf(student) !== 'Kicked',
-          ).length
-        }`,
+      accessorFn: posted,
+      cell: ({ row, getValue }) => `${getValue()} of ${owed(row.original)}`,
     },
     {
       id: 'late',
       header: 'Late',
       meta: { width: 5 },
-      accessorFn: (report) =>
-        report.students.filter((student) => {
-          const status = statusOf(student);
-          return status === 'Late' || status === 'Overdue';
-        }).length,
+      accessorFn: late,
     },
     {
       id: 'marks',
@@ -2739,7 +2817,7 @@ function MentorReportsTable({
   // can run long, along the bottom of the row. Headings show on wide
   // screens; stacked rows label each cell instead.
   const studentRowClass =
-    'grid gap-3 p-4 min-[56rem]:grid-cols-[minmax(0,1.4fr)_repeat(7,minmax(0,1fr))] min-[56rem]:gap-x-4';
+    'grid grid-cols-2 gap-3 p-4 min-[56rem]:grid-cols-[minmax(0,1.4fr)_repeat(7,minmax(0,1fr))] min-[56rem]:gap-x-4';
   const cellClass =
     'grid content-start gap-1 min-[56rem]:border-l min-[56rem]:pl-4';
   // Sub-table headings match the table's own column headings.
@@ -2774,7 +2852,7 @@ function MentorReportsTable({
               <li key={student.student.id} className={studentRowClass}>
                 <Link
                   to={`/people/${student.student.slug}`}
-                  className="self-start font-semibold underline-offset-4 hover:underline"
+                  className="col-span-full self-start font-semibold underline-offset-4 hover:underline min-[56rem]:col-span-1"
                 >
                   {student.student.name}
                 </Link>
@@ -2846,7 +2924,7 @@ function MentorReportsTable({
                     )}
                   </span>
                 </div>
-                <div className="grid gap-1 border-t border-border pt-3 min-[56rem]:col-span-full">
+                <div className="col-span-full grid gap-1 border-t border-border pt-3">
                   <h3 className="text-xs font-semibold text-muted-foreground">
                     Mentor Notes
                   </h3>
@@ -2888,13 +2966,21 @@ function MentorReportsTable({
       renderExpanded={(row) => students(row.original)}
       renderCard={(row) => (
         <div className="grid gap-2.5">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className={cardTitleClass}>{row.original.mentor.name}</h3>
-            <span className={mutedClass}>
-              {row.original.students.filter((student) => student.mark).length}{' '}
-              of {row.original.students.length} marked
-            </span>
-          </div>
+          <h3 className={cardTitleClass}>{row.original.mentor.name}</h3>
+          <UpdateFacts
+            className="grid-cols-3"
+            facts={[
+              {
+                label: 'Marked',
+                value: `${marked(row.original)} of ${row.original.students.length}`,
+              },
+              {
+                label: 'Posted',
+                value: `${posted(row.original)} of ${owed(row.original)}`,
+              },
+              { label: 'Late', value: late(row.original) },
+            ]}
+          />
           <MarkCounts students={row.original.students} />
           {students(row.original)}
         </div>
