@@ -1058,7 +1058,7 @@ function activityFacts(update?: MondayUpdate, targets?: WeeklyTargets) {
 /** A posted update: what the student wrote; its hours and activity are in the row. */
 function StudentUpdateDetails({ update }: { update: MondayUpdate }) {
   return (
-    <div className="grid gap-1">
+    <div className="grid gap-1 text-sm">
       <h4 className={detailLabelClass}>Your Update</h4>
       <RichTextContent html={update.contentHtml} empty="No written content." />
     </div>
@@ -2115,7 +2115,7 @@ function MentorUpdateDetails({
     (record) => record.mentor.id !== mentorId,
   );
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4 text-sm">
       <div className="grid gap-1">
         <h4 className={detailLabelClass}>Student Update</h4>
         <RichTextContent
@@ -2456,7 +2456,7 @@ function MarkDialogUpdate({
         className="grid-cols-3"
         facts={activityFacts(update, targets)}
       />
-      <div className="grid gap-1 border-t border-border pt-3">
+      <div className="grid gap-1 border-t border-border pt-3 text-sm">
         <h4 className={detailLabelClass}>What They Wrote</h4>
         <RichTextContent
           html={update.contentHtml}
