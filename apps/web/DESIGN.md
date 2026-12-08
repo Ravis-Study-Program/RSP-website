@@ -293,7 +293,7 @@ Exact and unassuming.
 
 ### Tables
 
-- Every list is a `DataTable`. Its toolbar holds the search, the view tabs (`toolbarStart`) and table-switching tabs (`toolbarLead`, before the search), Compact rows, column visibility, Filters and full screen.
+- Every list is a `DataTable`. Its toolbar holds the search, the view tabs (`toolbarStart`) and table-switching tabs (`toolbarLead`, before the search), Compact rows, column visibility, Filters and full screen. On mobile (below 56rem) the pickers and search fill the width, one to a row, and the controls sit together on the right.
 - A chevron on the left expands the row, in a first column headed "Details" (visible, never screen-reader only, on every table with expandable rows); a kebab (⋮) menu in a right-aligned actions column (`meta: { align: 'end' }`) holds its actions: Show/Hide details first, then edits, destructive actions last. The trigger is labelled "More actions for …" naming the row's subject. An action appears in one place only.
 - Every body row in a table is the same height, whether or not it holds a button: 56px, or 48px with Compact rows (`DataTable` sets it on the cells).
 - A sub-table inside an expanded row (mock interview rounds, a mentor's students) uses the same heading size as the table's column headings: 12px semibold, muted.

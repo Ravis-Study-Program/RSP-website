@@ -128,6 +128,9 @@ const cardTitleClass = 'text-base font-semibold tracking-tight';
 const subTitleClass = 'text-sm font-semibold';
 const mutedClass = 'text-sm text-muted-foreground';
 const rowClass = 'flex flex-wrap items-center gap-2';
+// A mobile card's sections (its stats, then its expanded update), each set
+// off from the one above by a hairline.
+const cardSectionClass = 'mt-1 border-t border-border pt-3';
 const metaListClass =
   'm-0 grid list-none gap-2 p-0 text-sm text-muted-foreground';
 const formClass = 'grid gap-4';
@@ -193,8 +196,24 @@ export function MondayUpdatesPage() {
     membership?.role === 'mentor' &&
     (membership.state === 'active' || membership.state === 'completed');
   const canSwitchView = isGlobalManager && mentoringHere;
-  const mineView = canSwitchView && searchParams.get('view') === 'mine';
-  const viewParam: Record<string, string> = mineView ? { view: 'mine' } : {};
+  // Such an admin opens on My Students when they have students of their own
+  // (assumed while their mentorships load), else on All Students; the view
+  // they pick stays in the address.
+  const adminMentorships = useSeasonMentorships(
+    canSwitchView ? season?.id : undefined,
+  );
+  const hasOwnStudents =
+    !adminMentorships.data ||
+    adminMentorships.data.items.some(
+      (mentorship) => mentorship.mentorUserId === actor?.id,
+    );
+  const viewChoice = searchParams.get('view');
+  const mineView =
+    canSwitchView &&
+    (viewChoice === 'mine' || (viewChoice !== 'all' && hasOwnStudents));
+  const viewParam: Record<string, string> = canSwitchView
+    ? { view: mineView ? 'mine' : 'all' }
+    : {};
   const experience: Experience | null = mineView
     ? 'mentor'
     : isGlobalManager ||
@@ -560,7 +579,7 @@ export function MondayUpdatesPage() {
                 type="button"
                 variant={mineView ? 'outline' : 'default'}
                 aria-pressed={!mineView}
-                onClick={() => setSearchParams({})}
+                onClick={() => setSearchParams({ view: 'all' })}
               >
                 All Students
               </Button>
@@ -599,7 +618,7 @@ export function MondayUpdatesPage() {
                 onChange={(value) =>
                   setSearchParams({ ...viewParam, week: value })
                 }
-                className="w-64"
+                className="w-64 max-[56rem]:w-full"
               />
             }
             weekFilter={{
@@ -668,7 +687,7 @@ export function MondayUpdatesPage() {
               onChange={(value) =>
                 setSearchParams({ ...viewParam, week: value })
               }
-              className="w-64"
+              className="w-64 max-[56rem]:w-full"
             />
           }
           seasonFilter={
@@ -968,8 +987,27 @@ function StudentUpdateTableBody({
           <div className={rowClass}>
             <UpdateStatus row={row.original} />
           </div>
+          <UpdateFacts
+            className={cardSectionClass}
+            facts={[
+              ...activityFacts(row.original.update, targets),
+              {
+                label: 'Last Updated',
+                value: row.original.update ? (
+                  formatDateTime(
+                    row.original.update.editedAt ??
+                      row.original.update.createdAt,
+                  )
+                ) : (
+                  <Dash />
+                ),
+              },
+            ]}
+          />
           {row.original.update && row.getIsExpanded() ? (
-            <StudentUpdateDetails update={row.original.update} />
+            <div className={cardSectionClass}>
+              <StudentUpdateDetails update={row.original.update} />
+            </div>
           ) : null}
         </div>
       )}
@@ -981,10 +1019,68 @@ function Dash() {
   return <span className="text-muted-foreground">—</span>;
 }
 
+/**
+ * A mobile card's facts, each a small muted label above its value, two to a
+ * row, so a card carries what the table's columns show.
+ */
+function UpdateFacts({
+  facts,
+  className,
+}: {
+  facts: { label: string; value: ReactNode }[];
+  className?: string;
+}) {
+  return (
+    <dl
+      className={cn('m-0 grid grid-cols-2 gap-x-4 gap-y-3 text-sm', className)}
+    >
+      {facts.map((fact) => (
+        <div key={fact.label} className="grid min-w-0 content-start gap-1">
+          <dt className={detailLabelClass}>{fact.label}</dt>
+          <dd className="m-0">{fact.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** A week's hours, solved LeetCodes and mock interviews, against targets. */
+function activityFacts(update?: MondayUpdate, targets?: WeeklyTargets) {
+  return [
+    {
+      label: 'Hours',
+      value: update ? (
+        <HoursCell hours={update.hours} target={targets?.hours} />
+      ) : (
+        <Dash />
+      ),
+    },
+    {
+      label: 'LeetCodes',
+      value: update ? (
+        <SolvedByDifficulty activity={update.activity} targets={targets} />
+      ) : (
+        <Dash />
+      ),
+    },
+    {
+      label: 'Mock Interviews',
+      value: update ? (
+        <MockCountCell
+          count={update.activity.mocks.length}
+          target={targets?.mocks}
+        />
+      ) : (
+        <Dash />
+      ),
+    },
+  ];
+}
+
 /** A posted update: what the student wrote; its hours and activity are in the row. */
 function StudentUpdateDetails({ update }: { update: MondayUpdate }) {
   return (
-    <div className="grid gap-1">
+    <div className="grid gap-1 text-sm">
       <h4 className={detailLabelClass}>Your Update</h4>
       <RichTextContent html={update.contentHtml} empty="No written content." />
     </div>
@@ -1971,20 +2067,40 @@ function MentorUpdateTable({
             />
           </div>
           <div className={rowClass}>
-            <UpdateStatus row={row.original} />
-            {row.original.update ? (
-              ownMark(row.original) ? (
-                <MarkBadge mark={ownMark(row.original)!.mark} />
-              ) : (
-                <StatusBadge tone="muted">Not marked</StatusBadge>
-              )
+            {row.original.student.level &&
+            row.original.student.level !== 'not_applicable' ? (
+              <StudentLevelBadge
+                level={row.original.student.level as StudentLevel}
+              />
             ) : null}
+            <UpdateStatus row={row.original} />
+            {ownMark(row.original) ? (
+              <MarkBadge mark={ownMark(row.original)!.mark} />
+            ) : (
+              <NotMarked kicked={row.original.status === 'Kicked'} />
+            )}
           </div>
+          <UpdateFacts
+            className={cardSectionClass}
+            facts={[
+              {
+                label: 'Submitted',
+                value: row.original.update ? (
+                  formatDateTime(row.original.update.createdAt)
+                ) : (
+                  <Dash />
+                ),
+              },
+              ...activityFacts(row.original.update, row.original.targets),
+            ]}
+          />
           {row.original.update && row.getIsExpanded() ? (
-            <MentorUpdateDetails
-              update={row.original.update}
-              mentorId={mentorId}
-            />
+            <div className={cardSectionClass}>
+              <MentorUpdateDetails
+                update={row.original.update}
+                mentorId={mentorId}
+              />
+            </div>
           ) : null}
         </div>
       )}
@@ -2018,7 +2134,7 @@ function MentorUpdateDetails({
     (record) => record.mentor.id !== mentorId,
   );
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4 text-sm">
       <div className="grid gap-1">
         <h4 className={detailLabelClass}>Student Update</h4>
         <RichTextContent
@@ -2355,30 +2471,11 @@ function MarkDialogUpdate({
       className="grid content-start gap-4 rounded-lg border bg-card p-4 min-[56rem]:max-h-[70svh] min-[56rem]:overflow-y-auto"
     >
       <h3 className={subTitleClass}>Student Update</h3>
-      <dl className="grid grid-cols-3 gap-3 text-sm">
-        <div className="grid content-start gap-1">
-          <dt className={detailLabelClass}>Hours</dt>
-          <dd>
-            <HoursCell hours={update.hours} target={targets?.hours} />
-          </dd>
-        </div>
-        <div className="grid content-start gap-1">
-          <dt className={detailLabelClass}>LeetCodes</dt>
-          <dd>
-            <SolvedByDifficulty activity={update.activity} targets={targets} />
-          </dd>
-        </div>
-        <div className="grid content-start gap-1">
-          <dt className={detailLabelClass}>Mock Interviews</dt>
-          <dd>
-            <MockCountCell
-              count={update.activity.mocks.length}
-              target={targets?.mocks}
-            />
-          </dd>
-        </div>
-      </dl>
-      <div className="grid gap-1 border-t border-border pt-3">
+      <UpdateFacts
+        className="grid-cols-3"
+        facts={activityFacts(update, targets)}
+      />
+      <div className="grid gap-1 border-t border-border pt-3 text-sm">
         <h4 className={detailLabelClass}>What They Wrote</h4>
         <RichTextContent
           html={update.contentHtml}
@@ -2663,6 +2760,19 @@ function MentorReportsTable({
           student.kickedAt,
         )
       : undefined;
+  // A student kicked with nothing posted no longer owes an update, so they
+  // are not counted as missing one.
+  const marked = (report: MondayMentorReport) =>
+    report.students.filter((student) => student.mark).length;
+  const posted = (report: MondayMentorReport) =>
+    report.students.filter((student) => student.postedAt).length;
+  const owed = (report: MondayMentorReport) =>
+    report.students.filter((student) => statusOf(student) !== 'Kicked').length;
+  const late = (report: MondayMentorReport) =>
+    report.students.filter((student) => {
+      const status = statusOf(student);
+      return status === 'Late' || status === 'Overdue';
+    }).length;
   const columns: ColumnDef<MondayMentorReport, any>[] = [
     {
       id: 'expand',
@@ -2696,8 +2806,7 @@ function MentorReportsTable({
       id: 'marked',
       header: 'Marked',
       meta: { width: 6 },
-      accessorFn: (report) =>
-        report.students.filter((student) => student.mark).length,
+      accessorFn: marked,
       cell: ({ row, getValue }) =>
         `${getValue()} of ${row.original.students.length}`,
     },
@@ -2705,26 +2814,14 @@ function MentorReportsTable({
       id: 'posted',
       header: 'Posted',
       meta: { width: 6 },
-      accessorFn: (report) =>
-        report.students.filter((student) => student.postedAt).length,
-      // A student kicked with nothing posted no longer owes an update, so
-      // they are not counted as missing one.
-      cell: ({ row, getValue }) =>
-        `${getValue()} of ${
-          row.original.students.filter(
-            (student) => statusOf(student) !== 'Kicked',
-          ).length
-        }`,
+      accessorFn: posted,
+      cell: ({ row, getValue }) => `${getValue()} of ${owed(row.original)}`,
     },
     {
       id: 'late',
       header: 'Late',
       meta: { width: 5 },
-      accessorFn: (report) =>
-        report.students.filter((student) => {
-          const status = statusOf(student);
-          return status === 'Late' || status === 'Overdue';
-        }).length,
+      accessorFn: late,
     },
     {
       id: 'marks',
@@ -2739,14 +2836,16 @@ function MentorReportsTable({
   // can run long, along the bottom of the row. Headings show on wide
   // screens; stacked rows label each cell instead.
   const studentRowClass =
-    'grid gap-3 p-4 min-[56rem]:grid-cols-[minmax(0,1.4fr)_repeat(7,minmax(0,1fr))] min-[56rem]:gap-x-4';
+    'grid grid-cols-2 gap-3 p-4 min-[56rem]:grid-cols-[minmax(0,1.4fr)_repeat(7,minmax(0,1fr))] min-[56rem]:gap-x-4';
   const cellClass =
     'grid content-start gap-1 min-[56rem]:border-l min-[56rem]:pl-4';
   // Sub-table headings match the table's own column headings.
   const headingClass = 'text-xs font-semibold text-muted-foreground';
   const cellHeadingClass =
     'text-xs font-semibold text-muted-foreground min-[56rem]:sr-only';
-  const students = (report: MondayMentorReport) => (
+  // compact: the mobile card, where the level, status and mark lead as one
+  // row of badges; wide screens give each its own column.
+  const students = (report: MondayMentorReport, compact = false) => (
     <div className="overflow-hidden rounded-lg border bg-card">
       <section
         aria-label={`Students of ${report.mentor.name}`}
@@ -2774,35 +2873,65 @@ function MentorReportsTable({
               <li key={student.student.id} className={studentRowClass}>
                 <Link
                   to={`/people/${student.student.slug}`}
-                  className="self-start font-semibold underline-offset-4 hover:underline"
+                  className="col-span-full self-start font-semibold underline-offset-4 hover:underline min-[56rem]:col-span-1"
                 >
                   {student.student.name}
                 </Link>
-                <div className={cellClass}>
-                  <h3 className={cellHeadingClass}>Level</h3>
-                  {student.studentLevel &&
-                  student.studentLevel !== 'not_applicable' ? (
-                    <span>
-                      <StudentLevelBadge
-                        level={student.studentLevel as StudentLevel}
-                      />
-                    </span>
-                  ) : (
-                    <Dash />
-                  )}
-                </div>
-                <div className={cellClass}>
-                  <h3 className={cellHeadingClass}>Status</h3>
-                  {status ? (
-                    <span>
-                      <StatusBadge tone={updateStatusTones[status]}>
-                        {status}
-                      </StatusBadge>
-                    </span>
-                  ) : (
-                    <Dash />
-                  )}
-                </div>
+                {compact ? (
+                  <>
+                    <div className={cn(rowClass, 'col-span-full')}>
+                      {student.studentLevel &&
+                      student.studentLevel !== 'not_applicable' ? (
+                        <StudentLevelBadge
+                          level={student.studentLevel as StudentLevel}
+                        />
+                      ) : null}
+                      {status ? (
+                        <StatusBadge tone={updateStatusTones[status]}>
+                          {status}
+                        </StatusBadge>
+                      ) : null}
+                      {student.mark ? (
+                        <MarkBadge mark={student.mark} />
+                      ) : (
+                        <NotMarked kicked={status === 'Kicked'} />
+                      )}
+                    </div>
+                    <div
+                      className="col-span-full border-t border-border"
+                      aria-hidden="true"
+                    />
+                  </>
+                ) : null}
+                {compact ? null : (
+                  <div className={cellClass}>
+                    <h3 className={cellHeadingClass}>Level</h3>
+                    {student.studentLevel &&
+                    student.studentLevel !== 'not_applicable' ? (
+                      <span>
+                        <StudentLevelBadge
+                          level={student.studentLevel as StudentLevel}
+                        />
+                      </span>
+                    ) : (
+                      <Dash />
+                    )}
+                  </div>
+                )}
+                {compact ? null : (
+                  <div className={cellClass}>
+                    <h3 className={cellHeadingClass}>Status</h3>
+                    {status ? (
+                      <span>
+                        <StatusBadge tone={updateStatusTones[status]}>
+                          {status}
+                        </StatusBadge>
+                      </span>
+                    ) : (
+                      <Dash />
+                    )}
+                  </div>
+                )}
                 <div className={cn(cellClass, 'tabular-nums')}>
                   <h3 className={cellHeadingClass}>Submitted</h3>
                   {student.postedAt ? (
@@ -2836,17 +2965,19 @@ function MentorReportsTable({
                     target={student.targets.mocks}
                   />
                 </div>
-                <div className={cellClass}>
-                  <h3 className={cellHeadingClass}>Mark</h3>
-                  <span>
-                    {student.mark ? (
-                      <MarkBadge mark={student.mark} />
-                    ) : (
-                      <NotMarked kicked={status === 'Kicked'} />
-                    )}
-                  </span>
-                </div>
-                <div className="grid gap-1 border-t border-border pt-3 min-[56rem]:col-span-full">
+                {compact ? null : (
+                  <div className={cellClass}>
+                    <h3 className={cellHeadingClass}>Mark</h3>
+                    <span>
+                      {student.mark ? (
+                        <MarkBadge mark={student.mark} />
+                      ) : (
+                        <NotMarked kicked={status === 'Kicked'} />
+                      )}
+                    </span>
+                  </div>
+                )}
+                <div className="col-span-full grid gap-1 border-t border-border pt-3">
                   <h3 className="text-xs font-semibold text-muted-foreground">
                     Mentor Notes
                   </h3>
@@ -2885,18 +3016,36 @@ function MentorReportsTable({
       emptyTitle="No Mentors in This Week"
       emptyMessage="Mentors appear here once students are assigned to them."
       getRowId={(report) => report.mentor.id}
+      rowCanExpand={(report) => report.students.length > 0}
       renderExpanded={(row) => students(row.original)}
       renderCard={(row) => (
         <div className="grid gap-2.5">
           <div className="flex items-center justify-between gap-3">
             <h3 className={cardTitleClass}>{row.original.mentor.name}</h3>
-            <span className={mutedClass}>
-              {row.original.students.filter((student) => student.mark).length}{' '}
-              of {row.original.students.length} marked
-            </span>
+            {row.original.students.length ? (
+              <ExpandRowButton
+                row={row}
+                subject={`students for ${row.original.mentor.name}`}
+              />
+            ) : null}
           </div>
+          <UpdateFacts
+            className="grid-cols-3"
+            facts={[
+              {
+                label: 'Marked',
+                value: `${marked(row.original)} of ${row.original.students.length}`,
+              },
+              {
+                label: 'Posted',
+                value: `${posted(row.original)} of ${owed(row.original)}`,
+              },
+              { label: 'Late', value: late(row.original) },
+            ]}
+          />
           <MarkCounts students={row.original.students} />
-          {students(row.original)}
+          {/* Collapsed until opened, like the desktop row. */}
+          {row.getIsExpanded() ? students(row.original, true) : null}
         </div>
       )}
     />

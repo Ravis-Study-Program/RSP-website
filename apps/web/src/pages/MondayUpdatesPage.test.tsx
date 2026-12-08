@@ -1063,6 +1063,70 @@ describe('Monday update access', () => {
   });
 });
 
+describe('admins who mentor', () => {
+  const adminMentor = userWith({
+    id: 'admin-1',
+    globalRoles: ['system_admin'],
+    seasonRoles: [
+      {
+        seasonId: 'season-1',
+        seasonSlug: 'season-one',
+        role: 'mentor',
+        state: 'active',
+      },
+    ],
+  });
+
+  it('open on My Students when they have students, and can switch to All Students', async () => {
+    vi.mocked(useCurrentUser).mockReturnValue(
+      queryResult<ReturnType<typeof useCurrentUser>>(adminMentor),
+    );
+    vi.mocked(useSeasonMentorships).mockReturnValue(
+      queryResult<ReturnType<typeof useSeasonMentorships>>({
+        items: [
+          {
+            id: 'mentorship-1',
+            seasonId: 'season-1',
+            mentorUserId: 'admin-1',
+            studentUserId: 'student-1',
+          },
+        ],
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(screen.getByRole('button', { name: 'My Students' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(
+      screen.getByRole('region', { name: 'Student Monday updates' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'All Students' }));
+    expect(
+      screen.getByRole('button', { name: 'All Students' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.getByRole('region', { name: 'Mentor Monday updates' }),
+    ).toBeInTheDocument();
+  });
+
+  it('open on All Students without students of their own', () => {
+    vi.mocked(useCurrentUser).mockReturnValue(
+      queryResult<ReturnType<typeof useCurrentUser>>(adminMentor),
+    );
+    renderPage();
+
+    expect(
+      screen.getByRole('button', { name: 'All Students' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.getByRole('region', { name: 'Mentor Monday updates' }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('fixed weekly submissions', () => {
   beforeEach(() => {
     vi.mocked(useCurrentUser).mockReturnValue(
