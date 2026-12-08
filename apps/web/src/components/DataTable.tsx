@@ -324,7 +324,7 @@ export function DataTable<TData>({
         <div className={toolbarClass}>
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
             {toolbarLead}
-            <Skeleton className="h-9 w-full max-w-96 text-transparent">
+            <Skeleton className="h-9 w-full max-w-96 text-transparent max-[56rem]:max-w-none">
               Loading
             </Skeleton>
           </div>
@@ -379,7 +379,7 @@ export function DataTable<TData>({
           <div className={toolbarClass}>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
               {toolbarLead}
-              <div className="relative w-full max-w-96">
+              <div className="relative w-full max-w-96 max-[56rem]:max-w-none">
                 <IconSearch
                   className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
                   size={18}
@@ -399,7 +399,7 @@ export function DataTable<TData>({
               </div>
               {toolbarStart}
             </div>
-            <div className="flex flex-wrap items-center gap-2 max-[56rem]:justify-between">
+            <div className="flex flex-wrap items-center gap-2 max-[56rem]:justify-end">
               <Button
                 variant="ghost"
                 type="button"

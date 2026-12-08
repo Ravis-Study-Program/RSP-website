@@ -599,7 +599,7 @@ export function MondayUpdatesPage() {
                 onChange={(value) =>
                   setSearchParams({ ...viewParam, week: value })
                 }
-                className="w-64"
+                className="w-64 max-[56rem]:w-full"
               />
             }
             weekFilter={{
@@ -668,7 +668,7 @@ export function MondayUpdatesPage() {
               onChange={(value) =>
                 setSearchParams({ ...viewParam, week: value })
               }
-              className="w-64"
+              className="w-64 max-[56rem]:w-full"
             />
           }
           seasonFilter={

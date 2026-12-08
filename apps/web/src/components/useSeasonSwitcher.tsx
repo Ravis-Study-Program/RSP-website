@@ -85,7 +85,7 @@ export function useSeasonSwitcher(
         navigate(`/seasons/${value}/${page}`);
       }}
     >
-      <SelectTrigger aria-label="Season" className="w-64">
+      <SelectTrigger aria-label="Season" className="w-64 max-[56rem]:w-full">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
