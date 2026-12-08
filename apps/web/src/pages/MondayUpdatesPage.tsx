@@ -196,8 +196,24 @@ export function MondayUpdatesPage() {
     membership?.role === 'mentor' &&
     (membership.state === 'active' || membership.state === 'completed');
   const canSwitchView = isGlobalManager && mentoringHere;
-  const mineView = canSwitchView && searchParams.get('view') === 'mine';
-  const viewParam: Record<string, string> = mineView ? { view: 'mine' } : {};
+  // Such an admin opens on My Students when they have students of their own
+  // (assumed while their mentorships load), else on All Students; the view
+  // they pick stays in the address.
+  const adminMentorships = useSeasonMentorships(
+    canSwitchView ? season?.id : undefined,
+  );
+  const hasOwnStudents =
+    !adminMentorships.data ||
+    adminMentorships.data.items.some(
+      (mentorship) => mentorship.mentorUserId === actor?.id,
+    );
+  const viewChoice = searchParams.get('view');
+  const mineView =
+    canSwitchView &&
+    (viewChoice === 'mine' || (viewChoice !== 'all' && hasOwnStudents));
+  const viewParam: Record<string, string> = canSwitchView
+    ? { view: mineView ? 'mine' : 'all' }
+    : {};
   const experience: Experience | null = mineView
     ? 'mentor'
     : isGlobalManager ||
@@ -563,7 +579,7 @@ export function MondayUpdatesPage() {
                 type="button"
                 variant={mineView ? 'outline' : 'default'}
                 aria-pressed={!mineView}
-                onClick={() => setSearchParams({})}
+                onClick={() => setSearchParams({ view: 'all' })}
               >
                 All Students
               </Button>
