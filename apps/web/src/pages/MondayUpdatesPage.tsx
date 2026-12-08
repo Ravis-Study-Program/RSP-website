@@ -3016,10 +3016,19 @@ function MentorReportsTable({
       emptyTitle="No Mentors in This Week"
       emptyMessage="Mentors appear here once students are assigned to them."
       getRowId={(report) => report.mentor.id}
+      rowCanExpand={(report) => report.students.length > 0}
       renderExpanded={(row) => students(row.original)}
       renderCard={(row) => (
         <div className="grid gap-2.5">
-          <h3 className={cardTitleClass}>{row.original.mentor.name}</h3>
+          <div className="flex items-center justify-between gap-3">
+            <h3 className={cardTitleClass}>{row.original.mentor.name}</h3>
+            {row.original.students.length ? (
+              <ExpandRowButton
+                row={row}
+                subject={`students for ${row.original.mentor.name}`}
+              />
+            ) : null}
+          </div>
           <UpdateFacts
             className="grid-cols-3"
             facts={[
@@ -3035,7 +3044,8 @@ function MentorReportsTable({
             ]}
           />
           <MarkCounts students={row.original.students} />
-          {students(row.original, true)}
+          {/* Collapsed until opened, like the desktop row. */}
+          {row.getIsExpanded() ? students(row.original, true) : null}
         </div>
       )}
     />
