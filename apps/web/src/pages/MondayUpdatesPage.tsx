@@ -128,6 +128,8 @@ const cardTitleClass = 'text-base font-semibold tracking-tight';
 const subTitleClass = 'text-sm font-semibold';
 const mutedClass = 'text-sm text-muted-foreground';
 const rowClass = 'flex flex-wrap items-center gap-2';
+// A mobile card's expanded update, set off from the facts above it.
+const cardDetailsClass = 'mt-1 border-t border-border pt-3';
 const metaListClass =
   'm-0 grid list-none gap-2 p-0 text-sm text-muted-foreground';
 const formClass = 'grid gap-4';
@@ -985,7 +987,9 @@ function StudentUpdateTableBody({
             ]}
           />
           {row.original.update && row.getIsExpanded() ? (
-            <StudentUpdateDetails update={row.original.update} />
+            <div className={cardDetailsClass}>
+              <StudentUpdateDetails update={row.original.update} />
+            </div>
           ) : null}
         </div>
       )}
@@ -2045,6 +2049,12 @@ function MentorUpdateTable({
             />
           </div>
           <div className={rowClass}>
+            {row.original.student.level &&
+            row.original.student.level !== 'not_applicable' ? (
+              <StudentLevelBadge
+                level={row.original.student.level as StudentLevel}
+              />
+            ) : null}
             <UpdateStatus row={row.original} />
             {ownMark(row.original) ? (
               <MarkBadge mark={ownMark(row.original)!.mark} />
@@ -2054,18 +2064,6 @@ function MentorUpdateTable({
           </div>
           <UpdateFacts
             facts={[
-              {
-                label: 'Level',
-                value:
-                  row.original.student.level &&
-                  row.original.student.level !== 'not_applicable' ? (
-                    <StudentLevelBadge
-                      level={row.original.student.level as StudentLevel}
-                    />
-                  ) : (
-                    <Dash />
-                  ),
-              },
               {
                 label: 'Submitted',
                 value: row.original.update ? (
@@ -2078,10 +2076,12 @@ function MentorUpdateTable({
             ]}
           />
           {row.original.update && row.getIsExpanded() ? (
-            <MentorUpdateDetails
-              update={row.original.update}
-              mentorId={mentorId}
-            />
+            <div className={cardDetailsClass}>
+              <MentorUpdateDetails
+                update={row.original.update}
+                mentorId={mentorId}
+              />
+            </div>
           ) : null}
         </div>
       )}
