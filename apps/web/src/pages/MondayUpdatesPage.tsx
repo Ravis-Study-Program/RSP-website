@@ -744,17 +744,27 @@ function MockCountCell({ count, target }: { count: number; target?: number }) {
   );
 }
 
-/** A week's hours, green once they meet the student's weekly hours. */
+/**
+ * A week's hours out of the student's weekly hours, the total in grey; the
+ * hours turn green once they meet it.
+ */
 function HoursCell({ hours, target }: { hours: number; target?: number }) {
   return (
-    <span
-      className={cn(
-        'tabular-nums',
-        meetsTarget(hours, target) && 'font-semibold text-success',
-      )}
-      title={target ? `Target: ${target} hours` : undefined}
-    >
-      {hours}
+    <span className="whitespace-nowrap tabular-nums">
+      <span
+        className={cn(
+          meetsTarget(hours, target) && 'font-semibold text-success',
+        )}
+      >
+        {hours}
+      </span>
+      {target ? (
+        <span className="text-muted-foreground">
+          <span aria-hidden="true"> / </span>
+          <span className="sr-only"> out of </span>
+          {target}
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -862,7 +872,8 @@ function StudentUpdateTableBody({
     {
       id: 'hours',
       header: 'Hours',
-      meta: { width: 6 },
+      // Fits the hours out of the weekly total, like "37.5 / 30".
+      meta: { width: 7 },
       accessorFn: (row) => row.update?.hours ?? -1,
       cell: ({ row }) =>
         row.original.update ? (
@@ -1827,7 +1838,8 @@ function MentorUpdateTable({
     {
       id: 'hours',
       header: 'Hours',
-      meta: { width: 6 },
+      // Fits the hours out of the weekly total, like "37.5 / 30".
+      meta: { width: 7 },
       accessorFn: (row) => row.update?.hours ?? -1,
       cell: ({ row }) =>
         row.original.update ? (

@@ -171,7 +171,7 @@ func (s *Store) seedMondayUpdates(ctx context.Context, now time.Time, adminMento
 	if err := seedKickedStudent(ctx, tx, seasonID, now); err != nil {
 		return err
 	}
-	if err := seedAdminMentor(ctx, tx, seasonID, adminMentorEmail); err != nil {
+	if err := seedAdminMentor(ctx, tx, seasonID, adminMentorEmail, now); err != nil {
 		return err
 	}
 	// Seeded members are enrolled today but have activity from earlier in the
@@ -220,59 +220,12 @@ func seedMondayCohort(ctx context.Context, tx pgx.Tx, seasonID string, now time.
 	}
 
 	rng := rand.New(rand.NewPCG(2026, 10))
-	// Updates are posted against the season's program weeks that have ended,
-	// newest first, as their Monday-to-Sunday dates.
-	type seedWeek struct{ start, end time.Time }
-	var weeks []seedWeek
-	rows, err := tx.Query(ctx, `SELECT (start_at AT TIME ZONE 'Australia/Adelaide')::date,(end_at AT TIME ZONE 'Australia/Adelaide')::date
-		FROM app.season_weeks WHERE season_id=$1 AND deleted_at IS NULL AND end_at < $2
-		ORDER BY start_at DESC`, seasonID, now)
+	weeks, err := endedSeedWeeks(ctx, tx, seasonID, now)
 	if err != nil {
 		return err
 	}
-	for rows.Next() {
-		var w seedWeek
-		if err := rows.Scan(&w.start, &w.end); err != nil {
-			rows.Close()
-			return err
-		}
-		weeks = append(weeks, w)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
 	insert := func(studentID, mentorID string, st seedCohortStudent) error {
-		for i, week := range weeks {
-			if i >= len(st.posted) || st.posted[i] != 'x' {
-				continue
-			}
-			hours := st.persona.hours[i%len(st.persona.hours)]
-			created := week.end.Add(33 * time.Hour) // Monday morning after the week, Adelaide-ish
-			if created.After(now) {
-				created = now.Add(-time.Duration(rng.IntN(48)+1) * time.Hour)
-			}
-			var updateID string
-			if err := tx.QueryRow(ctx, `INSERT INTO app.monday_updates(season_id,student_user_id,start_date,end_date,content_html,hours,created_at)
-				VALUES($1,$2,$3::date,$4::date,$5,$6,$7) RETURNING id`, seasonID, studentID, week.start.Format(time.DateOnly), week.end.Format(time.DateOnly),
-				seedUpdateHTML(rng, st.persona, i, 7, hours), hours, created).Scan(&updateID); err != nil {
-				return fmt.Errorf("seed monday update: %w", err)
-			}
-			// Mentors mark most finished updates; the newest is often still waiting.
-			if mentorID != "" && created.Before(now.Add(-24*time.Hour)) && rng.IntN(10) < 8 {
-				mark := st.persona.trend[i%len(st.persona.trend)]
-				comments := seedMarkComments[mark]
-				markedAt := created.Add(time.Duration(rng.IntN(40)+2) * time.Hour)
-				if markedAt.After(now) {
-					markedAt = now
-				}
-				if _, err := tx.Exec(ctx, `INSERT INTO app.monday_update_marks(update_id,mentor_user_id,mark,comment_html,created_at,updated_at)
-					VALUES($1,$2,$3,$4,$5,$5)`, updateID, mentorID, string(mark), "<p>"+comments[rng.IntN(len(comments))]+"</p>", markedAt); err != nil {
-					return fmt.Errorf("seed monday update mark: %w", err)
-				}
-			}
-		}
-		return nil
+		return insertSeedUpdates(ctx, tx, rng, seasonID, weeks, studentID, mentorID, st, now)
 	}
 
 	if err := insert(devStudentID, devMentorID, devStudentSeed); err != nil {
@@ -298,6 +251,65 @@ func seedMondayCohort(ctx context.Context, tx pgx.Tx, seasonID string, now time.
 		}
 		if err := insert(studentID, mentorID, st); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// seedWeek is an ended program week, as its Monday-to-Sunday dates.
+type seedWeek struct{ start, end time.Time }
+
+// endedSeedWeeks lists the season's program weeks that have ended, newest
+// first: the weeks seeded updates are posted against.
+func endedSeedWeeks(ctx context.Context, tx pgx.Tx, seasonID string, now time.Time) ([]seedWeek, error) {
+	rows, err := tx.Query(ctx, `SELECT (start_at AT TIME ZONE 'Australia/Adelaide')::date,(end_at AT TIME ZONE 'Australia/Adelaide')::date
+		FROM app.season_weeks WHERE season_id=$1 AND deleted_at IS NULL AND end_at < $2
+		ORDER BY start_at DESC`, seasonID, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var weeks []seedWeek
+	for rows.Next() {
+		var w seedWeek
+		if err := rows.Scan(&w.start, &w.end); err != nil {
+			return nil, err
+		}
+		weeks = append(weeks, w)
+	}
+	return weeks, rows.Err()
+}
+
+// insertSeedUpdates posts a student's updates for the weeks their pattern
+// marks, and has their mentor (if any) mark most of the finished ones.
+func insertSeedUpdates(ctx context.Context, tx pgx.Tx, rng *rand.Rand, seasonID string, weeks []seedWeek, studentID, mentorID string, st seedCohortStudent, now time.Time) error {
+	for i, week := range weeks {
+		if i >= len(st.posted) || st.posted[i] != 'x' {
+			continue
+		}
+		hours := st.persona.hours[i%len(st.persona.hours)]
+		created := week.end.Add(33 * time.Hour) // Monday morning after the week, Adelaide-ish
+		if created.After(now) {
+			created = now.Add(-time.Duration(rng.IntN(48)+1) * time.Hour)
+		}
+		var updateID string
+		if err := tx.QueryRow(ctx, `INSERT INTO app.monday_updates(season_id,student_user_id,start_date,end_date,content_html,hours,created_at)
+			VALUES($1,$2,$3::date,$4::date,$5,$6,$7) RETURNING id`, seasonID, studentID, week.start.Format(time.DateOnly), week.end.Format(time.DateOnly),
+			seedUpdateHTML(rng, st.persona, i, 7, hours), hours, created).Scan(&updateID); err != nil {
+			return fmt.Errorf("seed monday update: %w", err)
+		}
+		// Mentors mark most finished updates; the newest is often still waiting.
+		if mentorID != "" && created.Before(now.Add(-24*time.Hour)) && rng.IntN(10) < 8 {
+			mark := st.persona.trend[i%len(st.persona.trend)]
+			comments := seedMarkComments[mark]
+			markedAt := created.Add(time.Duration(rng.IntN(40)+2) * time.Hour)
+			if markedAt.After(now) {
+				markedAt = now
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO app.monday_update_marks(update_id,mentor_user_id,mark,comment_html,created_at,updated_at)
+				VALUES($1,$2,$3,$4,$5,$5)`, updateID, mentorID, string(mark), "<p>"+comments[rng.IntN(len(comments))]+"</p>", markedAt); err != nil {
+				return fmt.Errorf("seed monday update mark: %w", err)
+			}
 		}
 	}
 	return nil
@@ -408,17 +420,24 @@ func seedKickedStudent(ctx context.Context, tx pgx.Tx, seasonID string, now time
 
 // adminMentorStudents are the fake students given to the seeded administrator
 // who also mentors in dev-season, so one account can try both roles.
-var adminMentorStudents = []struct{ slug, name, level string }{
-	{"dev-admin-mentee-1", "Imani Okafor", "novice"},
-	{"dev-admin-mentee-2", "Lucas Meyer", "beginner"},
-	{"dev-admin-mentee-3", "Hana Sato", "intermediate"},
+// Each has a history of past Monday updates, like the cohort.
+var adminMentorStudents = []seedCohortStudent{
+	{slug: "dev-admin-mentee-1", name: "Imani Okafor", level: "novice", persona: seedPersona{
+		trend: []program.MondayUpdateMark{program.MarkOnTrack, program.MarkABitBehind, program.MarkOnTrack},
+		hours: []float64{18, 14.5, 21, 16}, topics: []string{"arrays", "hashing", "behaviour"}}, posted: "xxx-xxx"},
+	{slug: "dev-admin-mentee-2", name: "Lucas Meyer", level: "beginner", persona: seedPersona{
+		trend: []program.MondayUpdateMark{program.MarkABitBehind, program.MarkAtRisk, program.MarkOnTrack},
+		hours: []float64{9, 12.5, 6, 15}, topics: []string{"arrays", "intervals"}, style: 2}, posted: "x-x-xx"},
+	{slug: "dev-admin-mentee-3", name: "Hana Sato", level: "intermediate", persona: seedPersona{
+		trend: []program.MondayUpdateMark{program.MarkDoingGood, program.MarkWayAhead, program.MarkOnTrack},
+		hours: []float64{31, 27.5, 34, 29}, topics: []string{"trees", "graphs", "dp", "heaps"}, style: 1}, posted: "xxxxxxxx"},
 }
 
 // seedAdminMentor makes sure dev-season has one account that is both a System
 // Admin and a mentor, with a few fake students. email names an existing
 // verified account to use; empty creates one. Each part is added only when it
 // is missing, so a later run leaves them untouched.
-func seedAdminMentor(ctx context.Context, tx pgx.Tx, seasonID, email string) error {
+func seedAdminMentor(ctx context.Context, tx pgx.Tx, seasonID, email string, now time.Time) error {
 	var adminID string
 	err := tx.QueryRow(ctx, `SELECT user_id FROM app.user_profiles WHERE slug='dev-admin-mentor'`).Scan(&adminID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -444,9 +463,16 @@ func seedAdminMentor(ctx context.Context, tx pgx.Tx, seasonID, email string) err
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM app.mentorships WHERE mentor_enrollment_id=$1)`, mentorEnrollment).Scan(&hasMentees); err != nil {
 		return err
 	}
-	if hasMentees {
-		return nil
+	if !hasMentees {
+		if err := seedAdminMentees(ctx, tx, seasonID, mentorEnrollment); err != nil {
+			return err
+		}
 	}
+	return seedAdminMenteeUpdates(ctx, tx, seasonID, now)
+}
+
+// seedAdminMentees enrols the admin mentor's fake students and assigns them.
+func seedAdminMentees(ctx context.Context, tx pgx.Tx, seasonID, mentorEnrollment string) error {
 	for _, student := range adminMentorStudents {
 		userID, err := resolveSeedUser(ctx, tx, seedUser{FallbackEmail: student.slug + "@rsp.local", Slug: student.slug, DisplayName: student.name})
 		if err != nil {
@@ -460,6 +486,64 @@ func seedAdminMentor(ctx context.Context, tx pgx.Tx, seasonID, email string) err
 		if _, err := tx.Exec(ctx, `INSERT INTO app.mentorships(season_id,mentor_enrollment_id,student_enrollment_id) VALUES($1,$2,$3)`,
 			seasonID, mentorEnrollment, enrollmentID); err != nil {
 			return fmt.Errorf("seed admin mentor mentorship: %w", err)
+		}
+	}
+	return nil
+}
+
+// seedAdminMenteeUpdates gives the students of every System Admin who
+// mentors in dev-season their past Monday updates, most marked by that
+// admin, so an admin's Monday Updates page has history to review. That covers
+// dev-admin-mentor and any site admin an earlier seed made a mentor. A
+// student who already has an update in the season is left alone, so a later
+// run adds nothing.
+func seedAdminMenteeUpdates(ctx context.Context, tx pgx.Tx, seasonID string, now time.Time) error {
+	weeks, err := endedSeedWeeks(ctx, tx, seasonID, now)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT ON (sp.slug) se.user_id,me.user_id,sp.slug
+		FROM app.mentorships m
+		JOIN app.enrollments me ON me.id=m.mentor_enrollment_id
+		JOIN app.enrollments se ON se.id=m.student_enrollment_id
+		JOIN app.user_profiles sp ON sp.user_id=se.user_id
+		WHERE m.season_id=$1 AND m.ended_at IS NULL AND m.deleted_at IS NULL
+		  AND me.state='active' AND me.deleted_at IS NULL
+		  AND se.role='student' AND se.state='active' AND se.deleted_at IS NULL
+		  AND EXISTS(SELECT 1 FROM app.global_role_assignments r
+		    WHERE r.user_id=me.user_id AND r.role='system_admin' AND r.state<>'revoked')
+		  AND NOT EXISTS(SELECT 1 FROM app.monday_updates u
+		    WHERE u.student_user_id=se.user_id AND u.season_id=$1)
+		ORDER BY sp.slug,m.created_at`, seasonID)
+	if err != nil {
+		return err
+	}
+	type mentee struct{ studentID, mentorID, slug string }
+	var mentees []mentee
+	for rows.Next() {
+		var item mentee
+		if err := rows.Scan(&item.studentID, &item.mentorID, &item.slug); err != nil {
+			rows.Close()
+			return err
+		}
+		mentees = append(mentees, item)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rng := rand.New(rand.NewPCG(2026, 11))
+	for i, item := range mentees {
+		// The admin mentor's own students keep their persona; any other
+		// student borrows one in turn.
+		st := adminMentorStudents[i%len(adminMentorStudents)]
+		for _, own := range adminMentorStudents {
+			if own.slug == item.slug {
+				st = own
+			}
+		}
+		if err := insertSeedUpdates(ctx, tx, rng, seasonID, weeks, item.studentID, item.mentorID, st, now); err != nil {
+			return fmt.Errorf("seed admin mentee %s updates: %w", item.slug, err)
 		}
 	}
 	return nil

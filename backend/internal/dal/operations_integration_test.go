@@ -115,6 +115,54 @@ DELETE FROM app.job_position_reports WHERE id=(SELECT id FROM app.job_position_r
 		WHERE p.slug='dev-admin-mentor' AND m.ended_at IS NULL`).Scan(&mentees); err != nil || mentees != 3 {
 		t.Fatalf("admin mentor mentees=%d error=%v", mentees, err)
 	}
+	// Their students have past Monday updates, most marked by the admin, and
+	// the repeated seed runs above added none twice.
+	adminMenteeUpdates := func() (updates, marked int) {
+		t.Helper()
+		if err := db.pool.QueryRow(ctx, `SELECT count(*),count(k.id) FROM app.monday_updates u
+			JOIN app.user_profiles p ON p.user_id=u.student_user_id
+			LEFT JOIN app.monday_update_marks k ON k.update_id=u.id
+			  AND k.mentor_user_id=(SELECT user_id FROM app.user_profiles WHERE slug='dev-admin-mentor')
+			WHERE p.slug LIKE 'dev-admin-mentee-%'`).Scan(&updates, &marked); err != nil {
+			t.Fatal(err)
+		}
+		return updates, marked
+	}
+	if updates, marked := adminMenteeUpdates(); updates != 15 || marked == 0 {
+		t.Fatalf("admin mentee updates=%d marked=%d", updates, marked)
+	}
+	// A database seeded before the mentees had updates gets them on the next run.
+	if _, err := db.pool.Exec(ctx, `DELETE FROM app.monday_updates WHERE student_user_id IN
+		(SELECT user_id FROM app.user_profiles WHERE slug LIKE 'dev-admin-mentee-%')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Seed(ctx, SeedOptions{AllowExisting: true}); err != nil {
+		t.Fatal(err)
+	}
+	if updates, _ := adminMenteeUpdates(); updates != 15 {
+		t.Fatalf("reseeded admin mentee updates=%d", updates)
+	}
+	// Any other student of a System Admin who mentors gets a history too, like
+	// a site admin an earlier seed made a mentor.
+	if _, err := db.pool.Exec(ctx, `
+DELETE FROM app.monday_updates WHERE student_user_id=(SELECT user_id FROM app.user_profiles WHERE slug='dev-cohort-aisha-bello');
+INSERT INTO app.mentorships(season_id,mentor_enrollment_id,student_enrollment_id)
+SELECT s.season_id,me.id,s.id FROM app.enrollments s
+JOIN app.user_profiles sp ON sp.user_id=s.user_id AND sp.slug='dev-cohort-aisha-bello'
+JOIN app.enrollments me ON me.season_id=s.season_id AND me.role='mentor'
+JOIN app.user_profiles mp ON mp.user_id=me.user_id AND mp.slug='dev-admin-mentor'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Seed(ctx, SeedOptions{AllowExisting: true}); err != nil {
+		t.Fatal(err)
+	}
+	var aishaUpdates, aishaMarked int
+	if err := db.pool.QueryRow(ctx, `SELECT count(*),count(k.id) FROM app.monday_updates u
+		JOIN app.user_profiles p ON p.user_id=u.student_user_id AND p.slug='dev-cohort-aisha-bello'
+		LEFT JOIN app.monday_update_marks k ON k.update_id=u.id
+		  AND k.mentor_user_id=(SELECT user_id FROM app.user_profiles WHERE slug='dev-admin-mentor')`).Scan(&aishaUpdates, &aishaMarked); err != nil || aishaUpdates == 0 || aishaMarked == 0 {
+		t.Fatalf("admin's other student updates=%d marked=%d error=%v", aishaUpdates, aishaMarked, err)
+	}
 	// The season has twelve Monday-to-Sunday program weeks and six have
 	// ended, so the seeded student can post a Monday update straight away.
 	var weeks, ended int
