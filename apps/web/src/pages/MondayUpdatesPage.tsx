@@ -2377,10 +2377,7 @@ function MarkDialogUpdate({
   );
 }
 
-/**
- * Adds or edits the signed-in mentor's mark and comment on an update. A mark
- * cannot be saved without a comment.
- */
+/** Adds or edits the signed-in mentor's mark and comment on an update. */
 function MarkDialog({
   seasonId,
   student,
@@ -2406,7 +2403,7 @@ function MarkDialog({
   current?: { mark: MondayUpdateMark; commentHtml?: string | null };
   /**
    * The week reads as Kicked: the student owes no update, but the mentor
-   * still marks it Kicked (with a comment, like every mark).
+   * still marks it Kicked and says why in the comment.
    */
   kicked?: boolean;
   onOpenChange: (open: boolean) => void;
@@ -2433,8 +2430,7 @@ function MarkDialog({
         (item) => item.value === '' || item.value === 'kicked',
       )
     : markSelectItems;
-  // Every mark needs a comment saying why; clearing a mark does not.
-  const commentMissing = mark !== '' && isBlankRichText(comment);
+  const commentMissing = kicked && mark !== '' && isBlankRichText(comment);
   const save = async () => {
     setPending(true);
     setError('');
@@ -2563,9 +2559,11 @@ function MarkDialog({
             id={`monday-mark-comment-${update.id}`}
             label={`Comment for ${update.student.name}`}
             labelHint={
-              <span className="text-sm">
-                <LabelHint>required</LabelHint>
-              </span>
+              kicked ? (
+                <span className="text-sm">
+                  <LabelHint>required</LabelHint>
+                </span>
+              ) : undefined
             }
             value={comment}
             onChange={setComment}

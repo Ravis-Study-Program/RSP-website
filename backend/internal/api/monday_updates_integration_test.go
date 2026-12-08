@@ -217,13 +217,6 @@ func TestMondayUpdateMentorScopeAndMarkUpsert(t *testing.T) {
 	if response.Code != http.StatusBadRequest || errorMessage(t, response) != "mark must be one of way_ahead, doing_good, on_track, a_bit_behind, at_risk or kicked, or empty to clear it" {
 		t.Fatalf("invalid mark status=%d body=%s", response.Code, response.Body)
 	}
-	// Every mark needs a comment saying why.
-	for _, comment := range []string{`""`, `"<p> </p>"`} {
-		response = testRequest(t, fixture.handler, http.MethodPut, markPath, "mentor", `{"mark":"on_track","commentHtml":`+comment+`}`)
-		if response.Code != http.StatusBadRequest || errorMessage(t, response) != markCommentRequired {
-			t.Fatalf("mark without comment %s status=%d body=%s", comment, response.Code, response.Body)
-		}
-	}
 
 	response = testRequest(t, fixture.handler, http.MethodPut, markPath, "mentor",
 		`{"mark":"on_track","commentHtml":"<p>Steady</p><script>bad()</script>"}`)
@@ -844,9 +837,6 @@ func TestMondayMarkCarriesOverAndClears(t *testing.T) {
 			t.Fatalf("reports status=%d body=%s", response.Code, response.Body)
 		}
 		return page.Items[0].Students[0].Mark
-	}
-	if response := testRequest(t, fixture.handler, http.MethodPut, markPath, "mentor", `{`+week+`,"studentId":"`+mondayCohortID+`","mark":"at_risk"}`); response.Code != http.StatusBadRequest || errorMessage(t, response) != markCommentRequired {
-		t.Fatalf("week mark without comment status=%d body=%s", response.Code, response.Body)
 	}
 	// The mentor marks the week before the student posts; posting keeps it.
 	if response := testRequest(t, fixture.handler, http.MethodPut, markPath, "mentor", `{`+week+`,"studentId":"`+mondayCohortID+`","mark":"at_risk","commentHtml":"<p>Late again.</p>"}`); response.Code != http.StatusOK {

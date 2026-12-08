@@ -280,11 +280,6 @@ func (a *API) putMondayUpdateMark(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusForbidden, "Only a mentor of this student can mark this update.")
 		return
 	}
-	commentHTML := a.sanitizeHTML(request.CommentHTML)
-	if request.Mark != "" && sanitize.IsBlank(commentHTML) {
-		writeErrorResponse(w, http.StatusBadRequest, markCommentRequired)
-		return
-	}
 	if request.Mark == "" {
 		if err := a.db.ClearMondayUpdateMark(r.Context(), updateID, actor.UserID); err != nil {
 			a.writeStoreErrorResponse(w, err)
@@ -299,7 +294,7 @@ func (a *API) putMondayUpdateMark(w http.ResponseWriter, r *http.Request) {
 		UpdateID:    updateID,
 		Mentor:      program.PersonSummary{ID: actor.UserID},
 		Mark:        request.Mark,
-		CommentHTML: commentHTML,
+		CommentHTML: a.sanitizeHTML(request.CommentHTML),
 	}, actor.UserID)
 	if err != nil {
 		a.writeStoreErrorResponse(w, err)
@@ -610,10 +605,6 @@ type mondayWeekMarkRequest struct {
 	CommentHTML string `json:"commentHtml"`
 }
 
-// markCommentRequired answers a mark saved without a comment: every mark
-// says why.
-const markCommentRequired = "A mark needs a comment saying why."
-
 // putMondayWeekMark saves a mentor's mark on a mentee's week that has no
 // update, so every week can be marked before the mentor sends it.
 func (a *API) putMondayWeekMark(w http.ResponseWriter, r *http.Request) {
@@ -647,21 +638,17 @@ func (a *API) putMondayWeekMark(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusForbidden, "Only a mentor of this student can mark their week.")
 		return
 	}
-	commentHTML := a.sanitizeHTML(request.CommentHTML)
-	if request.Mark != "" && sanitize.IsBlank(commentHTML) {
-		writeErrorResponse(w, http.StatusBadRequest, markCommentRequired)
-		return
-	}
 	// A kicked student owes no update, but their mentor still records the
-	// kick: the week takes the Kicked mark.
-	if request.Mark != "" && request.Mark != string(program.MarkKicked) {
+	// kick: the week takes the Kicked mark and a comment saying why.
+	commentHTML := a.sanitizeHTML(request.CommentHTML)
+	if request.Mark != "" {
 		kicked, err := a.db.StudentKickedInSeason(r.Context(), seasonID, request.StudentID)
 		if err != nil {
 			a.writeStoreErrorResponse(w, err)
 			return
 		}
-		if kicked {
-			writeErrorResponse(w, http.StatusBadRequest, "A kicked student's week must be marked Kicked.")
+		if kicked && (request.Mark != string(program.MarkKicked) || sanitize.IsBlank(commentHTML)) {
+			writeErrorResponse(w, http.StatusBadRequest, "A kicked student's week must be marked Kicked, with a comment.")
 			return
 		}
 	}
