@@ -124,12 +124,6 @@ export function PracticeAnalytics({ attempts }: { attempts: Attempt[] }) {
     }))
     .sort((a, b) => a.at - b.at)
     .map((point, index) => ({ ...point, index }));
-  const byDifficulty = difficultyOrder
-    .map((difficulty) => ({
-      difficulty,
-      data: points.filter((p) => p.difficulty === difficulty),
-    }))
-    .filter((group) => group.data.length);
   // One even step per attempt rather than a time scale: attempts logged on the
   // same day (including bulk-migrated history) would otherwise overlap.
   const attemptAxis = {
@@ -315,27 +309,33 @@ export function PracticeAnalytics({ attempts }: { attempts: Attempt[] }) {
                               />
                             ))
                           : null}
-                        {/* Solved attempts are filled; unsolved ones hollow, so
-                            only filled dots under a goal line count as
-                            successes. */}
-                        {byDifficulty.flatMap(({ difficulty, data }) => [
-                          <Scatter
-                            key={`${difficulty}-solved`}
-                            name={difficulty}
-                            isAnimationActive={false}
-                            data={data.filter((point) => point.solved)}
-                            fill={difficultyColor[difficulty]}
-                          />,
-                          <Scatter
-                            key={`${difficulty}-unsolved`}
-                            name={`${difficulty} (not solved)`}
-                            isAnimationActive={false}
-                            data={data.filter((point) => !point.solved)}
-                            fill="var(--surface)"
-                            stroke={difficultyColor[difficulty]}
-                            strokeWidth={2}
-                          />,
-                        ])}
+                        {/* One series with per-point cells: multiple <Scatter>
+                            series without distinct dataKeys collide in
+                            Recharts' item tooltip lookup. Solved attempts are
+                            filled; unsolved ones hollow, so only filled dots
+                            under a goal line count as successes. */}
+                        <Scatter
+                          name="Attempts"
+                          isAnimationActive={false}
+                          data={points}
+                        >
+                          {points.map((point) => (
+                            <Cell
+                              key={point.index}
+                              fill={
+                                point.solved
+                                  ? difficultyColor[point.difficulty]
+                                  : 'var(--surface)'
+                              }
+                              stroke={
+                                point.solved
+                                  ? undefined
+                                  : difficultyColor[point.difficulty]
+                              }
+                              strokeWidth={point.solved ? undefined : 2}
+                            />
+                          ))}
+                        </Scatter>
                       </ScatterChart>
                     </ResponsiveContainer>
                   </div>
