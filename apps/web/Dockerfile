@@ -36,7 +36,7 @@ COPY apps/web apps/web
 COPY api/openapi.yaml api/openapi.yaml
 RUN pnpm --filter @rsp/web build
 
-FROM golang:1.26.11-alpine3.24 AS caddy-build
+FROM golang:1.26.12-alpine3.24 AS caddy-build
 
 ARG CADDY_VERSION=2.11.4
 ARG XCADDY_VERSION=v0.4.5
@@ -46,10 +46,10 @@ RUN apk add --no-cache git \
     && xcaddy build v${CADDY_VERSION} \
       --output /out/caddy \
       --replace github.com/go-jose/go-jose/v4=github.com/go-jose/go-jose/v4@v4.1.6 \
-      --replace github.com/klauspost/compress=github.com/klauspost/compress@v1.18.7 \
-      --replace golang.org/x/crypto=golang.org/x/crypto@v0.58.0 \
-      --replace golang.org/x/net=golang.org/x/net@v0.62.0 \
-      --replace golang.org/x/text=golang.org/x/text@v0.43.0 \
+      --replace github.com/klauspost/compress=github.com/klauspost/compress@v1.20.2 \
+      --replace golang.org/x/crypto=golang.org/x/crypto@v0.60.0 \
+      --replace golang.org/x/net=golang.org/x/net@v0.64.0 \
+      --replace golang.org/x/text=golang.org/x/text@v0.44.0 \
       --replace google.golang.org/grpc=google.golang.org/grpc@v1.83.2
 
 FROM alpine:3.24 AS runtime
