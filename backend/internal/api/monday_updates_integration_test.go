@@ -791,6 +791,48 @@ func TestMondayKickedStudentWeek(t *testing.T) {
 	if len(before) != 1 || before[0].Students[0].KickedAt == nil {
 		t.Fatalf("week before reports=%+v", before)
 	}
+
+	// The week after the kick lists nobody.
+	if after := read("mentor", mondayTestDate(1), mondayTestDate(7)); len(after) != 0 {
+		t.Fatalf("week after reports=%+v", after)
+	}
+}
+
+func TestMondayDeletedStudentWeek(t *testing.T) {
+	fixture := newMondayUpdateFixture(t)
+	read := func(actor, start, end string) []program.MondayMentorReport {
+		t.Helper()
+		query := "/api/v2/seasons/" + seasonID + "/monday-mentor-reports?startDate=" + start + "&endDate=" + end
+		response := testRequest(t, fixture.handler, http.MethodGet, query, actor, "")
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s reports status=%d body=%s", actor, response.Code, response.Body)
+		}
+		var page struct{ Items []program.MondayMentorReport }
+		if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		return page.Items
+	}
+	// The mentee deletes their account midway through the week. Their
+	// enrollment and mentorship stay.
+	adelaide, _ := time.LoadLocation("Australia/Adelaide")
+	deleteDay, _ := time.ParseInLocation(time.DateOnly, mondayTestDate(-3), adelaide)
+	if _, err := fixture.pool.Exec(context.Background(), `UPDATE app.users SET account_state='deleted',deleted_at=$2 WHERE id=$1`,
+		mondayCohortID, deleteDay.Add(12*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	// That week and earlier ones still list them; later weeks do not.
+	for _, actor := range []string{"mentor", "coordinator"} {
+		for _, week := range [][2]string{{mondayTestDate(-6), mondayTestDate(0)}, {mondayTestDate(-13), mondayTestDate(-7)}} {
+			if reports := read(actor, week[0], week[1]); len(reports) != 1 || len(reports[0].Students) != 1 || reports[0].Students[0].Student.ID != mondayCohortID {
+				t.Fatalf("%s week %s reports=%+v", actor, week[0], reports)
+			}
+		}
+		if reports := read(actor, mondayTestDate(1), mondayTestDate(7)); len(reports) != 0 {
+			t.Fatalf("%s week after reports=%+v", actor, reports)
+		}
+	}
 }
 
 func TestMondayKickedStudentKeepsPostedWeek(t *testing.T) {
