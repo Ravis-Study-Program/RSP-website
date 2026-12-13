@@ -455,7 +455,8 @@ export function MondayUpdatesPage() {
       ? selectedWeek
       : undefined;
   // The week's students come from the mentor's report when it has loaded,
-  // which keeps a student kicked that week; otherwise current mentees.
+  // which keeps a student kicked that week and drops one who left before it;
+  // otherwise current mentees.
   const reportStudents = ownReport?.students ?? [];
   const weekStudentIds = [
     ...new Set([
@@ -495,7 +496,9 @@ export function MondayUpdatesPage() {
         } satisfies MentorUpdateRow;
       }),
     ...(missedWeek
-      ? (reportStudents.length
+      ? // Once loaded, the report alone decides who owes the week, so a
+        // deleted or kicked mentee is not listed after they left.
+        (reports.data
           ? reportStudents.map((student) => student.student.id)
           : menteeIds
         )

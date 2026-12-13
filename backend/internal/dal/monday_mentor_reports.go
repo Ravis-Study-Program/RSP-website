@@ -38,8 +38,9 @@ func (p *Store) UpsertMondayWeekMark(ctx context.Context, v program.MondayWeekMa
 }
 
 // ListMondayMentorReports builds each mentor's week (one mentor's when
-// mentorID is set): their current mentees, each with their update, activity
-// and the mentor's mark, in a fixed number of queries.
+// mentorID is set): their current mentees and those kicked or deleted during
+// or after the week, each with their update, activity and the mentor's mark,
+// in a fixed number of queries.
 func (p *Store) ListMondayMentorReports(ctx context.Context, seasonID, startDate, endDate, mentorID string) ([]program.MondayMentorReport, error) {
 	defaults, err := p.programPracticeSettings(ctx)
 	if err != nil {
@@ -57,14 +58,17 @@ func (p *Store) ListMondayMentorReports(ctx context.Context, seasonID, startDate
 		JOIN app.enrollments student ON student.id=m.student_enrollment_id
 		JOIN app.user_profiles mp ON mp.user_id=mentor.user_id
 		JOIN app.user_profiles sp ON sp.user_id=student.user_id
+		JOIN app.users su ON su.id=student.user_id
 		LEFT JOIN app.student_requirements r ON r.enrollment_id=student.id
 		WHERE m.season_id=@seasonID AND m.deleted_at IS NULL
 		  AND mentor.state IN ('active','completed') AND mentor.deleted_at IS NULL
 		  AND student.role='student' AND student.deleted_at IS NULL
-		  -- Current students, and kicked ones whose mentorship ended on the kick.
-		  AND ((m.ended_at IS NULL AND student.state='active')
-		    OR (student.state='kicked' AND m.ended_at IS NOT NULL
-		      AND m.ended_at=student.state_changed_at
+		  -- Current students, and students kicked or deleted during or after
+		  -- this week (a kicked one through the mentorship that ended on the
+		  -- kick). Weeks after they left no longer list them.
+		  AND ((m.ended_at IS NULL AND student.state='active'
+		      AND (su.deleted_at IS NULL OR (su.deleted_at AT TIME ZONE 'Australia/Adelaide')::date >= @startDate::date))
+		    OR (student.state='kicked' AND m.ended_at=student.state_changed_at
 		      AND (m.ended_at AT TIME ZONE 'Australia/Adelaide')::date >= @startDate::date))
 		  AND (@mentorID::uuid IS NULL OR mentor.user_id=@mentorID::uuid)
 		ORDER BY mp.display_name,mentor.user_id,sp.display_name,student.user_id`, args)
