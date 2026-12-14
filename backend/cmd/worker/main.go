@@ -52,7 +52,8 @@ func main() {
 		State:       workerSession,
 		Syncer:      leetcode.Client{URL: syncURL, Sink: workerSession},
 		MaxAttempts: 3,
-		Timeout:     2 * time.Minute,
+		// The whole catalogue is about 42 pages and 4,000 upserts.
+		Timeout: 10 * time.Minute,
 	}
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
