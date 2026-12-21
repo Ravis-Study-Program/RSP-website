@@ -64,10 +64,10 @@ describe('weekly requirements', () => {
     );
     for (const [label, value] of [
       ['Hours per Week', '30'],
-      ['Easy (solved)', '3'],
-      ['Medium (solved)', '5'],
-      ['Hard (solved)', '2'],
-      ['Mock Interviews', '4'],
+      ['Easy (attempted)', '3'],
+      ['Medium (attempted)', '5'],
+      ['Hard (attempted)', '2'],
+      ['Mock Interviews (taken or given)', '4'],
     ]) {
       const field = screen.getByLabelText(label);
       expect(field).toHaveValue(value);
@@ -87,7 +87,7 @@ describe('weekly requirements', () => {
     expect(screen.getAllByRole('spinbutton')).toHaveLength(5);
     // 0 is no target; more than 50 is refused.
     expect(screen.getAllByText('Enter 0 to 50.')).toHaveLength(1);
-    await userEvent.type(screen.getByLabelText('Hard (solved)'), '1');
+    await userEvent.type(screen.getByLabelText('Hard (attempted)'), '1');
     expect(onChange).toHaveBeenLastCalledWith('hard', '21');
   });
 });

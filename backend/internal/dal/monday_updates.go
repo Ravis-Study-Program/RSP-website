@@ -46,7 +46,8 @@ const mondayUpdateAttemptRange = `JOIN app.problem_attempts a ON a.user_id=u.stu
  AND (a.attempted_at AT TIME ZONE 'Australia/Adelaide') >= u.start_date
  AND (a.attempted_at AT TIME ZONE 'Australia/Adelaide') < (u.end_date + 1)`
 
-const mondayUpdateMockRange = `JOIN app.mock_interviews m ON m.interviewee_user_id=u.student_user_id AND m.deleted_at IS NULL
+// A student's mocks are the ones they took and the ones they gave.
+const mondayUpdateMockRange = `JOIN app.mock_interviews m ON u.student_user_id IN (m.interviewee_user_id,m.interviewer_user_id) AND m.deleted_at IS NULL
  AND (m.scheduled_at AT TIME ZONE 'Australia/Adelaide') >= u.start_date
  AND (m.scheduled_at AT TIME ZONE 'Australia/Adelaide') < (u.end_date + 1)`
 
@@ -80,10 +81,6 @@ func mondayUpdateRecordIDs(items []program.MondayUpdateRecord) ([]string, map[st
 		byID[items[i].ID] = &items[i]
 	}
 	return ids, byID
-}
-
-func solvedOutcomeNames() []string {
-	return practice.OutcomeNames(practice.SolvedOutcomes())
 }
 
 type MondayUpdateQuery struct {
@@ -314,7 +311,7 @@ func (p *Store) GetMondayUpdateRangeActivity(ctx context.Context, userID, startD
 
 	mockRows, err := p.conn().Query(ctx, `SELECT m.id,m.scheduled_at,m.duration_minutes
 		FROM app.mock_interviews m
-		WHERE m.interviewee_user_id=$1 AND m.deleted_at IS NULL
+		WHERE $1 IN (m.interviewee_user_id,m.interviewer_user_id) AND m.deleted_at IS NULL
 		  AND (m.scheduled_at AT TIME ZONE 'Australia/Adelaide') >= $2::date
 		  AND (m.scheduled_at AT TIME ZONE 'Australia/Adelaide') < ($3::date + 1)
 		ORDER BY m.scheduled_at,m.id`, userID, startDate, endDate)
@@ -610,26 +607,26 @@ func (p *Store) loadMondayUpdateReviewUpdates(ctx context.Context, q MondayUpdat
 	return updateIDs, nil
 }
 
-// loadMondayUpdateReviewCounts counts each student's solved problems and mocks
-// once, however many of that student's updates in the range contain them.
+// loadMondayUpdateReviewCounts counts each student's LeetCode attempts (solved
+// or not) and mocks (taken or given) once, however many of that student's
+// updates in the range contain them.
 func (p *Store) loadMondayUpdateReviewCounts(ctx context.Context, updateIDs []string, byStudent map[string]*program.MondayUpdateReviewRow) error {
-	solvedRows, err := p.conn().Query(ctx, `SELECT u.student_user_id,l.difficulty::text,count(DISTINCT a.id)
+	attemptRows, err := p.conn().Query(ctx, `SELECT u.student_user_id,l.difficulty::text,count(DISTINCT a.id)
 		FROM app.monday_updates u
 		`+mondayUpdateAttemptRange+`
 		JOIN app.leetcode_problems l ON l.problem_id=a.problem_id AND l.deleted_at IS NULL
 		WHERE u.id=ANY(@updateIDs::uuid[]) AND u.deleted_at IS NULL
-		  AND a.outcome::text=ANY(@solvedOutcomes::text[])
 		GROUP BY u.student_user_id,l.difficulty::text`,
-		pgx.NamedArgs{"updateIDs": updateIDs, "solvedOutcomes": solvedOutcomeNames()})
+		pgx.NamedArgs{"updateIDs": updateIDs})
 	if err != nil {
 		return err
 	}
 
-	defer solvedRows.Close()
-	for solvedRows.Next() {
+	defer attemptRows.Close()
+	for attemptRows.Next() {
 		var studentID, difficulty string
 		var count int64
-		if err := solvedRows.Scan(&studentID, &difficulty, &count); err != nil {
+		if err := attemptRows.Scan(&studentID, &difficulty, &count); err != nil {
 			return err
 		}
 		counts := &byStudent[studentID].LeetCodeCounts
@@ -642,10 +639,10 @@ func (p *Store) loadMondayUpdateReviewCounts(ctx context.Context, updateIDs []st
 			counts.Hard = count
 		}
 	}
-	if err := solvedRows.Err(); err != nil {
+	if err := attemptRows.Err(); err != nil {
 		return err
 	}
-	solvedRows.Close()
+	attemptRows.Close()
 
 	mockRows, err := p.conn().Query(ctx, `SELECT u.student_user_id,count(DISTINCT m.id)
 		FROM app.monday_updates u

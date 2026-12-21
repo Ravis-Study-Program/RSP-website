@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 
 import { apiRequest } from '@/api/client';
 import type {
@@ -54,7 +54,8 @@ const goalFields: { key: Requirement; label: string }[] = [
   { key: 'hardMinutes', label: 'Hard' },
 ];
 
-// LeetCode solved and mock interviews each week; 0 is no target.
+// LeetCode attempted and mock interviews taken or given each week; 0 is no
+// target.
 const weeklyLeetCodeFields: { key: Requirement; label: string }[] = [
   { key: 'weeklyEasy', label: 'Easy' },
   { key: 'weeklyMedium', label: 'Medium' },
@@ -269,7 +270,7 @@ export function StudentDetailsDialog({
 
   const numberField = (
     key: Requirement,
-    label: string,
+    label: ReactNode,
     max: number,
     min = 1,
   ) => {
@@ -390,7 +391,7 @@ export function StudentDetailsDialog({
         {numberField('weeklyHours', 'Weekly Hours', 168)}
         <fieldset className="grid gap-2">
           <legend className="mb-2 text-sm font-medium">
-            Weekly LeetCode <LabelHint>solved</LabelHint>
+            Weekly LeetCode <LabelHint>attempted</LabelHint>
           </legend>
           <div className="grid grid-cols-3 gap-3 max-[30rem]:grid-cols-1">
             {weeklyLeetCodeFields.map(({ key, label }) =>
@@ -400,7 +401,9 @@ export function StudentDetailsDialog({
         </fieldset>
         {numberField(
           'weeklyMocks',
-          'Weekly Mock Interviews',
+          <>
+            Weekly Mock Interviews <LabelHint>taken or given</LabelHint>
+          </>,
           maxWeeklyCount,
           0,
         )}

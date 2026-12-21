@@ -222,7 +222,8 @@ export const defaultWeeklyHours = 30;
 
 /**
  * What a student is expected to do each week: hours, LeetCode problems
- * solved by difficulty, and mock interviews. A count target of 0
+ * attempted by difficulty (solved or not), and mock interviews (taken or
+ * given). A count target of 0
  * is none. These are the program's defaults until the API has loaded; a
  * student's mentor can set their own.
  */

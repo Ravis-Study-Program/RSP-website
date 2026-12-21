@@ -99,7 +99,8 @@ type MondayUpdateRecord struct {
 	Activity    MondayUpdateActivity     `json:"activity"`
 }
 
-// MondayUpdateDifficultyCounts counts solved problems by difficulty.
+// MondayUpdateDifficultyCounts counts LeetCode attempts, solved or not, by
+// difficulty.
 type MondayUpdateDifficultyCounts struct {
 	Easy   int64 `json:"easy"`
 	Medium int64 `json:"medium"`
@@ -246,8 +247,8 @@ type MondayMentorReport struct {
 }
 
 // MondayWeeklyTargets are what a student is expected to do in a week: hours,
-// LeetCode problems solved by difficulty and mock interviews. A
-// count target of zero means none.
+// LeetCode attempts by difficulty (solved or not) and mock interviews (taken
+// or given). A count target of zero means none.
 type MondayWeeklyTargets struct {
 	Hours  int `json:"hours"`
 	Easy   int `json:"easy"`

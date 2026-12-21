@@ -432,18 +432,19 @@ describe('student Monday Updates', () => {
     const rangeActivity = within(dialog).getByRole('region', {
       name: 'Activity this week',
     });
-    const [solved, mocks] = within(rangeActivity).getAllByRole('definition');
+    const [leetcode, mocks] = within(rangeActivity).getAllByRole('definition');
     // Each count shows the student's weekly target (read as "of"), and
     // turns green once it meets it.
-    expect(solved).toHaveTextContent(
-      /^2 solved1\/3 of 3Easy0\/5 of 5Medium1\/2 of 2Hard$/,
+    // Unsolved attempts count towards the weekly targets too.
+    expect(leetcode).toHaveTextContent(
+      /^3 attempted1\/3 of 3Easy1\/5 of 5Medium1\/2 of 2Hard$/,
     );
     expect(mocks).toHaveTextContent(/^2\/2 of 2 interviews$/);
     expect(within(mocks).getByText('2', { exact: true })).toHaveClass(
       'text-success',
     );
     // 1 of 3 Easy and 1 of 2 Hard fall short, so no difficulty is green.
-    expect(solved.querySelector('.text-success')).toBeNull();
+    expect(leetcode.querySelector('.text-success')).toBeNull();
 
     fireEvent.change(within(dialog).getByLabelText('Your Update'), {
       target: { value: '<p>Intervals are clearer now.</p>' },
@@ -635,9 +636,10 @@ describe('mentor Monday Updates', () => {
       screen.getByRole('combobox', { name: 'Program week' }),
     ).toBeInTheDocument();
 
-    // Mentors see solved counts by difficulty, not the attempt list, and the
-    // row carries the mark.
+    // Mentors see counts by difficulty, unsolved attempts included, not the
+    // attempt list, and the row carries the mark.
     expect(within(secondRow).getByLabelText('1 Hard')).toBeInTheDocument();
+    expect(within(secondRow).getByLabelText('1 Medium')).toBeInTheDocument();
     expect(within(firstRow).getByText('On track')).toBeInTheDocument();
     expect(within(secondRow).getByText('Not marked')).toBeInTheDocument();
     expect(screen.queryByText('Two Sum')).not.toBeInTheDocument();

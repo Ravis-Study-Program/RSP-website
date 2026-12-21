@@ -2645,7 +2645,7 @@ paths:
       - { $ref: '#/components/parameters/ID' }
     get:
       operationId: listMondayUpdateReview
-      description: One row per student enrolled in the season, with deduplicated solved counts and each update's content and marks.
+      description: One row per student enrolled in the season, with deduplicated LeetCode and mock interview counts and each update's content and marks.
       parameters:
         [
           {
@@ -4513,28 +4513,28 @@ components:
             type: integer,
             minimum: 0,
             maximum: 50,
-            description: 'Easy LeetCode problems a student is expected to solve each week; 0 is no target.',
+            description: 'Easy LeetCode problems a student is expected to attempt each week, solved or not; 0 is no target.',
           }
         weeklyMedium:
           {
             type: integer,
             minimum: 0,
             maximum: 50,
-            description: 'Medium LeetCode problems a student is expected to solve each week; 0 is no target.',
+            description: 'Medium LeetCode problems a student is expected to attempt each week, solved or not; 0 is no target.',
           }
         weeklyHard:
           {
             type: integer,
             minimum: 0,
             maximum: 50,
-            description: 'Hard LeetCode problems a student is expected to solve each week; 0 is no target.',
+            description: 'Hard LeetCode problems a student is expected to attempt each week, solved or not; 0 is no target.',
           }
         weeklyMocks:
           {
             type: integer,
             minimum: 0,
             maximum: 50,
-            description: 'Mock interviews a student is expected to do each week; 0 is no target.',
+            description: 'Mock interviews a student is expected to take or give each week; 0 is no target.',
           }
     StudentRequirements:
       type: object

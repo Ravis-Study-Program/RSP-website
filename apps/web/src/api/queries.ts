@@ -690,7 +690,7 @@ function demoMondayUpdateReview(
       // Per-student totals deduplicate activity across overlapping updates.
       const attempts = uniqueById(
         updates.flatMap((update) => update.activity.attempts),
-      ).filter((attempt) => attempt.outcome === 'solved');
+      );
       const leetcodeCounts: MondayUpdateDifficultyCounts = {
         easy: 0,
         medium: 0,
@@ -889,10 +889,7 @@ async function demoMentorReports(
           );
       const leetcodeCounts = { easy: 0, medium: 0, hard: 0 };
       for (const attempt of update?.activity.attempts ?? [])
-        if (
-          attempt.outcome === 'solved' &&
-          attempt.difficulty in leetcodeCounts
-        )
+        if (attempt.difficulty in leetcodeCounts)
           leetcodeCounts[attempt.difficulty as keyof typeof leetcodeCounts] +=
             1;
       const enrollment = demoEnrollmentPage(seasonId).items.find(
