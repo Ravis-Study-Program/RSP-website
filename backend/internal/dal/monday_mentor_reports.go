@@ -165,17 +165,17 @@ func (p *Store) ListMondayMentorReports(ctx context.Context, seasonID, startDate
 	}
 	rows.Close()
 
-	// The week's solved LeetCode by difficulty and mock interviews.
+	// The week's LeetCode attempts by difficulty, solved or not, and mock
+	// interviews, taken or given.
 	counts := map[string]*program.MondayUpdateDifficultyCounts{}
 	mocks := map[string]int64{}
 	if rows, err = p.conn().Query(ctx, `SELECT a.user_id,l.difficulty::text,count(*)
 		FROM app.problem_attempts a
 		JOIN app.leetcode_problems l ON l.problem_id=a.problem_id AND l.deleted_at IS NULL
 		WHERE a.user_id=ANY(@studentIDs::uuid[]) AND a.deleted_at IS NULL
-		  AND a.outcome::text=ANY(@solvedOutcomes::text[])
 		  AND (a.attempted_at AT TIME ZONE 'Australia/Adelaide') >= @startDate::date
 		  AND (a.attempted_at AT TIME ZONE 'Australia/Adelaide') < (@endDate::date + 1)
-		GROUP BY a.user_id,l.difficulty::text`, pgx.NamedArgs{"studentIDs": studentIDs, "startDate": startDate, "endDate": endDate, "solvedOutcomes": solvedOutcomeNames()}); err != nil {
+		GROUP BY a.user_id,l.difficulty::text`, pgx.NamedArgs{"studentIDs": studentIDs, "startDate": startDate, "endDate": endDate}); err != nil {
 		return nil, err
 	}
 	for rows.Next() {
@@ -200,11 +200,12 @@ func (p *Store) ListMondayMentorReports(ctx context.Context, seasonID, startDate
 		}
 	}
 	rows.Close()
-	if rows, err = p.conn().Query(ctx, `SELECT m.interviewee_user_id,count(*) FROM app.mock_interviews m
-		WHERE m.interviewee_user_id=ANY(@studentIDs::uuid[]) AND m.deleted_at IS NULL
+	if rows, err = p.conn().Query(ctx, `SELECT s.id,count(*) FROM app.mock_interviews m
+		JOIN unnest(@studentIDs::uuid[]) s(id) ON s.id IN (m.interviewee_user_id,m.interviewer_user_id)
+		WHERE m.deleted_at IS NULL
 		  AND (m.scheduled_at AT TIME ZONE 'Australia/Adelaide') >= @startDate::date
 		  AND (m.scheduled_at AT TIME ZONE 'Australia/Adelaide') < (@endDate::date + 1)
-		GROUP BY m.interviewee_user_id`, args); err != nil {
+		GROUP BY s.id`, args); err != nil {
 		return nil, err
 	}
 	for rows.Next() {

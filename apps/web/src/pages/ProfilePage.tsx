@@ -344,8 +344,8 @@ const goalDifficulties = [
 ] as const;
 
 /**
- * What a student is expected to do each week: hours, LeetCode solved by
- * difficulty and mock interviews. Their mentor or a coordinator
+ * What a student is expected to do each week: hours, LeetCode attempts by
+ * difficulty (solved or not) and mock interviews (taken or given). Their mentor or a coordinator
  * changes them from Edit Details.
  */
 function WeeklyGoals({ targets }: { targets: WeeklyTargets }) {
@@ -361,7 +361,7 @@ function WeeklyGoals({ targets }: { targets: WeeklyTargets }) {
             <dd className={valueClass}>{targets.hours}</dd>
           </div>
           <div className={itemClass}>
-            <dt className={labelClass}>LeetCode Solved per Week</dt>
+            <dt className={labelClass}>LeetCode Attempted per Week</dt>
             <dd className={cn(valueClass, 'flex flex-wrap gap-x-4 gap-y-1')}>
               {goalDifficulties.map((item) => (
                 <span key={item.key} className="flex items-center gap-1.5">

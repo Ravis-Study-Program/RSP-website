@@ -106,10 +106,9 @@ describe('student details dialog', () => {
       'placeholder',
       '30',
     );
-    expect(screen.getByLabelText('Weekly Mock Interviews')).toHaveAttribute(
-      'placeholder',
-      '4',
-    );
+    expect(
+      screen.getByLabelText('Weekly Mock Interviews (taken or given)'),
+    ).toHaveAttribute('placeholder', '4');
     await user.click(screen.getByRole('combobox', { name: 'Student Level' }));
     expect(
       (await screen.findAllByRole('option')).map(
@@ -126,9 +125,12 @@ describe('student details dialog', () => {
     fireEvent.change(field('Weekly LeetCode', 'Hard'), {
       target: { value: '4' },
     });
-    fireEvent.change(screen.getByLabelText('Weekly Mock Interviews'), {
-      target: { value: '3' },
-    });
+    fireEvent.change(
+      screen.getByLabelText('Weekly Mock Interviews (taken or given)'),
+      {
+        target: { value: '3' },
+      },
+    );
     await user.click(screen.getByRole('button', { name: 'Save Details' }));
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(apiRequest).toHaveBeenCalledWith(`${memberPath}/student-level`, {
@@ -213,7 +215,9 @@ describe('student details dialog', () => {
     fireEvent.change(hours, { target: { value: '200' } });
     expect(screen.getByRole('button', { name: 'Save Details' })).toBeDisabled();
     fireEvent.change(hours, { target: { value: '25' } });
-    const mocks = screen.getByLabelText('Weekly Mock Interviews');
+    const mocks = screen.getByLabelText(
+      'Weekly Mock Interviews (taken or given)',
+    );
     fireEvent.change(mocks, { target: { value: '51' } });
     expect(screen.getByRole('button', { name: 'Save Details' })).toBeDisabled();
     fireEvent.change(mocks, { target: { value: '0' } });

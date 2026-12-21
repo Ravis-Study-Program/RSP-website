@@ -678,15 +678,21 @@ const weeklyFields: {
   error: string;
 }[] = [
   { key: 'hours', label: 'Hours per Week', error: 'Enter 1 to 168 hours.' },
-  { key: 'easy', label: 'Easy', hint: 'solved', error: countError },
-  { key: 'medium', label: 'Medium', hint: 'solved', error: countError },
-  { key: 'hard', label: 'Hard', hint: 'solved', error: countError },
-  { key: 'mocks', label: 'Mock Interviews', error: countError },
+  { key: 'easy', label: 'Easy', hint: 'attempted', error: countError },
+  { key: 'medium', label: 'Medium', hint: 'attempted', error: countError },
+  { key: 'hard', label: 'Hard', hint: 'attempted', error: countError },
+  {
+    key: 'mocks',
+    label: 'Mock Interviews',
+    hint: 'taken or given',
+    error: countError,
+  },
 ];
 
 /**
  * What the program expects of each student every week: hours, LeetCode
- * problems solved by difficulty and mock interviews. With `drafts`
+ * attempts by difficulty (solved or not) and mock interviews (taken or
+ * given). With `drafts`
  * (for coordinators and administrators) it is editable; everyone else sees
  * it read-only. A student sees their own, which their mentor can set.
  */

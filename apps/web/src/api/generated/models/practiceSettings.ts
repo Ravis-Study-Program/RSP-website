@@ -33,25 +33,25 @@ export interface PracticeSettings {
    */
   weeklyHours: number;
   /**
-   * Easy LeetCode problems a student is expected to solve each week; 0 is no target.
+   * Easy LeetCode problems a student is expected to attempt each week, solved or not; 0 is no target.
    * @minimum 0
    * @maximum 50
    */
   weeklyEasy: number;
   /**
-   * Medium LeetCode problems a student is expected to solve each week; 0 is no target.
+   * Medium LeetCode problems a student is expected to attempt each week, solved or not; 0 is no target.
    * @minimum 0
    * @maximum 50
    */
   weeklyMedium: number;
   /**
-   * Hard LeetCode problems a student is expected to solve each week; 0 is no target.
+   * Hard LeetCode problems a student is expected to attempt each week, solved or not; 0 is no target.
    * @minimum 0
    * @maximum 50
    */
   weeklyHard: number;
   /**
-   * Mock interviews a student is expected to do each week; 0 is no target.
+   * Mock interviews a student is expected to take or give each week; 0 is no target.
    * @minimum 0
    * @maximum 50
    */

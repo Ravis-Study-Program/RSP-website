@@ -511,8 +511,9 @@ func TestMondayUpdateRangeActivityBoundsAndOwnership(t *testing.T) {
 		activity.Attempts[1].ID != "00000000-0000-7000-8000-000000000512" || activity.Attempts[0].Difficulty != "hard" {
 		t.Fatalf("attempts=%+v", activity.Attempts)
 	}
-	// Only mocks where the caller is the interviewee count, as for updates.
-	if len(activity.Mocks) != 1 || activity.Mocks[0].ID != "00000000-0000-7000-8000-000000000521" || activity.Mocks[0].DurationMinutes != 60 {
+	// Mocks the caller took and mocks they gave both count, as for updates.
+	if len(activity.Mocks) != 2 || activity.Mocks[0].ID != "00000000-0000-7000-8000-000000000521" || activity.Mocks[0].DurationMinutes != 60 ||
+		activity.Mocks[1].ID != "00000000-0000-7000-8000-000000000522" {
 		t.Fatalf("mocks=%+v", activity.Mocks)
 	}
 

@@ -528,7 +528,7 @@ describe('student weekly goals', () => {
       within(goals).getByText('Hours per Week').nextSibling,
     ).toHaveTextContent('20');
     expect(
-      within(goals).getByText('LeetCode Solved per Week').nextSibling,
+      within(goals).getByText('LeetCode Attempted per Week').nextSibling,
     ).toHaveTextContent('4Easy6Medium1Hard');
     expect(
       within(goals).getByText('Mock Interviews per Week').nextSibling,

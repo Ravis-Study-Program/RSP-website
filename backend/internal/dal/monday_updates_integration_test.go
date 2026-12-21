@@ -82,8 +82,7 @@ func newMondayUpdateFixture(t *testing.T) *Store {
 			VALUES($1,$2,$3,$4,20,$5)`, mondayFixtureID(attempt.number), mondayFixtureID(1),
 			mondayFixtureID(40+attempt.problem), attempt.attemptedAt, attempt.outcome)
 	}
-	// Deleted attempts must never appear or count. An unknown outcome counts
-	// as solved.
+	// Deleted attempts must never appear or count.
 	exec(`INSERT INTO app.problem_attempts(id,user_id,problem_id,attempted_at,time_taken_minutes,outcome,deleted_at)
 		VALUES($1,$2,$3,'2026-03-05T10:00:00Z',20,'independently_solved',now())`, mondayFixtureID(66), mondayFixtureID(1), mondayFixtureID(41))
 	exec(`INSERT INTO app.problem_attempts(id,user_id,problem_id,attempted_at,time_taken_minutes,outcome)
@@ -100,6 +99,9 @@ func newMondayUpdateFixture(t *testing.T) *Store {
 		VALUES($1,$2,$3,'2026-03-05T10:00:00Z',60,now())`, mondayFixtureID(73), mondayFixtureID(3), mondayFixtureID(1))
 	exec(`INSERT INTO app.mock_interviews(id,interviewer_user_id,interviewee_user_id,scheduled_at,duration_minutes)
 		VALUES($1,$2,$3,'2026-03-05T10:00:00Z',60)`, mondayFixtureID(74), mondayFixtureID(3), mondayFixtureID(2))
+	// A mock Ada gives counts for her as well as one she takes.
+	exec(`INSERT INTO app.mock_interviews(id,interviewer_user_id,interviewee_user_id,scheduled_at,duration_minutes)
+		VALUES($1,$2,$3,'2026-03-06T10:00:00Z',60)`, mondayFixtureID(75), mondayFixtureID(1), mondayFixtureID(2))
 
 	for _, update := range []struct {
 		number  int
@@ -217,7 +219,7 @@ func TestMondayUpdateListSelectionAndActivity(t *testing.T) {
 	if got := mondayAttemptIDs(selected.Activity.Attempts); !slices.Equal(got, []string{mondayFixtureID(68), mondayFixtureID(62), mondayFixtureID(65), mondayFixtureID(67), mondayFixtureID(63)}) {
 		t.Fatalf("selected attempts=%v", got)
 	}
-	if got := mondayMockIDs(selected.Activity.Mocks); !slices.Equal(got, []string{mondayFixtureID(72), mondayFixtureID(71)}) {
+	if got := mondayMockIDs(selected.Activity.Mocks); !slices.Equal(got, []string{mondayFixtureID(72), mondayFixtureID(71), mondayFixtureID(75)}) {
 		t.Fatalf("selected mocks=%v", got)
 	}
 	if len(partialOverlap.Marks) != 1 || partialOverlap.Marks[0].ID != mondayFixtureID(91) ||
@@ -336,13 +338,15 @@ func TestMondayUpdateReviewCountsAndDedup(t *testing.T) {
 		t.Fatalf("items=%+v", []program.PersonSummary{items[0].Student, items[1].Student})
 	}
 	ada := items[0]
-	// Solved-only (independently solved or unknown; solving with hints does not
-	// count), and deduplicated across Ada's two overlapping updates: the
+	// Every attempt counts, solved or not (the two medium attempts are
+	// unsolved), deduplicated across Ada's two overlapping updates: the
 	// 2026-03-03 attempt falls inside both, so easy would be 4 without DISTINCT.
-	if ada.LeetCodeCounts != (program.MondayUpdateDifficultyCounts{Easy: 3, Medium: 0, Hard: 1}) {
+	if ada.LeetCodeCounts != (program.MondayUpdateDifficultyCounts{Easy: 3, Medium: 2, Hard: 1}) {
 		t.Fatalf("counts=%+v", ada.LeetCodeCounts)
 	}
-	if ada.MockCount != 2 || ada.UpdateCount != 2 {
+	// Two mocks Ada took and one she gave; the 2026-03-03 mock falls inside
+	// both updates but counts once.
+	if ada.MockCount != 3 || ada.UpdateCount != 2 {
 		t.Fatalf("mockCount=%d updateCount=%d", ada.MockCount, ada.UpdateCount)
 	}
 	if len(ada.Updates) != 2 || ada.Updates[0].ID != mondayFixtureID(84) || ada.Updates[1].ID != mondayFixtureID(81) {

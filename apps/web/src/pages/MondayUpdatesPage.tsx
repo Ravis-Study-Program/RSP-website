@@ -736,8 +736,11 @@ const difficultyDots = [
   { key: 'hard', label: 'Hard', dot: 'bg-destructive' },
 ] as const;
 
-/** Solved LeetCodes as easy · medium · hard counts, each by its colour dot. */
-function SolvedByDifficulty({
+/**
+ * LeetCode attempts, solved or not, as easy · medium · hard counts, each by
+ * its colour dot.
+ */
+function LeetCodeByDifficulty({
   activity,
   targets,
 }: {
@@ -746,9 +749,9 @@ function SolvedByDifficulty({
 }) {
   const counts = { easy: 0, medium: 0, hard: 0 };
   for (const attempt of activity.attempts)
-    if (attempt.outcome === 'solved' && attempt.difficulty in counts)
+    if (attempt.difficulty in counts)
       counts[attempt.difficulty as keyof typeof counts] += 1;
-  return <SolvedCounts counts={counts} targets={targets} />;
+  return <DifficultyCounts counts={counts} targets={targets} />;
 }
 
 /** A week's mock interviews, green once they meet the weekly target. */
@@ -791,9 +794,8 @@ function HoursCell({ hours, target }: { hours: number; target?: number }) {
   );
 }
 
-function solvedCount(activity: MondayUpdateActivity) {
-  return activity.attempts.filter((attempt) => attempt.outcome === 'solved')
-    .length;
+function leetcodeCount(activity: MondayUpdateActivity) {
+  return activity.attempts.length;
 }
 
 /**
@@ -908,10 +910,11 @@ function StudentUpdateTableBody({
       id: 'leetcode',
       header: 'LeetCodes',
       meta: { width: 9 },
-      accessorFn: (row) => (row.update ? solvedCount(row.update.activity) : -1),
+      accessorFn: (row) =>
+        row.update ? leetcodeCount(row.update.activity) : -1,
       cell: ({ row }) =>
         row.original.update ? (
-          <SolvedByDifficulty
+          <LeetCodeByDifficulty
             activity={row.original.update.activity}
             targets={targets}
           />
@@ -1047,7 +1050,7 @@ function UpdateFacts({
   );
 }
 
-/** A week's hours, solved LeetCodes and mock interviews, against targets. */
+/** A week's hours, LeetCode attempts and mock interviews, against targets. */
 function activityFacts(update?: MondayUpdate, targets?: WeeklyTargets) {
   return [
     {
@@ -1061,7 +1064,7 @@ function activityFacts(update?: MondayUpdate, targets?: WeeklyTargets) {
     {
       label: 'LeetCodes',
       value: update ? (
-        <SolvedByDifficulty activity={update.activity} targets={targets} />
+        <LeetCodeByDifficulty activity={update.activity} targets={targets} />
       ) : (
         <Dash />
       ),
@@ -1488,7 +1491,7 @@ function MondayUpdateForm({
 }
 
 /**
- * Hours, LeetCode solved by difficulty and mock interviews for one date range,
+ * Hours, LeetCode attempts by difficulty and mock interviews for one date range,
  * as mentors see them. Hours are omitted where the student is still entering
  * them. With `targets`, each count shows its weekly target and turns green
  * once it meets it.
@@ -1503,11 +1506,9 @@ function UpdateActivitySummary({
   targets?: WeeklyTargets;
 }) {
   const counts = { easy: 0, medium: 0, hard: 0 };
-  for (const attempt of activity.attempts) {
-    const solved = attempt.outcome === 'solved';
-    if (solved && attempt.difficulty in counts)
+  for (const attempt of activity.attempts)
+    if (attempt.difficulty in counts)
       counts[attempt.difficulty as keyof typeof counts] += 1;
-  }
   const total = counts.easy + counts.medium + counts.hard;
   const mockCount = activity.mocks.length;
   const difficulties = [
@@ -1531,7 +1532,8 @@ function UpdateActivitySummary({
         <dt className="text-sm font-semibold">LeetCode</dt>
         <dd className="m-0 flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <span className="text-sm">
-            <strong className="text-base font-semibold">{total}</strong> solved
+            <strong className="text-base font-semibold">{total}</strong>{' '}
+            attempted
           </span>
           {difficulties.map((item) => {
             const target = targets?.[item.key];
@@ -1954,10 +1956,11 @@ function MentorUpdateTable({
       id: 'leetcode',
       header: 'LeetCodes',
       meta: { width: 9 },
-      accessorFn: (row) => (row.update ? solvedCount(row.update.activity) : -1),
+      accessorFn: (row) =>
+        row.update ? leetcodeCount(row.update.activity) : -1,
       cell: ({ row }) =>
         row.original.update ? (
-          <SolvedByDifficulty
+          <LeetCodeByDifficulty
             activity={row.original.update.activity}
             targets={row.original.targets}
           />
@@ -2956,7 +2959,7 @@ function MentorReportsTable({
                 </div>
                 <div className={cellClass}>
                   <h3 className={cellHeadingClass}>LeetCodes</h3>
-                  <SolvedCounts
+                  <DifficultyCounts
                     counts={student.leetcodeCounts}
                     targets={student.targets}
                   />
@@ -3055,12 +3058,11 @@ function MentorReportsTable({
   );
 }
 
-/** Solved counts by difficulty, each by its colour dot. */
 /**
- * Solved counts by difficulty, each by its colour dot; a count turns green
+ * LeetCode counts by difficulty, each by its colour dot; a count turns green
  * once it meets the student's weekly target for that difficulty.
  */
-function SolvedCounts({
+function DifficultyCounts({
   counts,
   targets,
 }: {

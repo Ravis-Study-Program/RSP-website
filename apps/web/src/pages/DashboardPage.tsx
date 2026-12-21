@@ -334,7 +334,7 @@ export function DashboardPage() {
                     <CardContent>
                       {mentees.length ? (
                         <ul className={listClass}>
-                          {mentees.slice(0, 3).map((person) => (
+                          {mentees.map((person) => (
                             <li className={listRowClass} key={person.id}>
                               <PersonIdentity
                                 person={person}
