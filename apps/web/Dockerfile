@@ -45,6 +45,7 @@ RUN apk add --no-cache git \
     && go install github.com/caddyserver/xcaddy/cmd/xcaddy@${XCADDY_VERSION} \
     && xcaddy build v${CADDY_VERSION} \
       --output /out/caddy \
+      --replace github.com/go-chi/chi/v5=github.com/go-chi/chi/v5@v5.3.0 \
       --replace github.com/go-jose/go-jose/v4=github.com/go-jose/go-jose/v4@v4.1.6 \
       --replace github.com/klauspost/compress=github.com/klauspost/compress@v1.20.2 \
       --replace golang.org/x/crypto=golang.org/x/crypto@v0.60.0 \
